@@ -18,9 +18,9 @@ export default async function ProdutosPage() {
   return (
     <div className="space-y-4">
       {/* cartão roxo no mesmo tom do Painel e, logo abaixo, uma linha laranja separada que divide o topo das abas */}
-      <div className="-mb-2">
+      <div>
         <div
-          className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl px-6 py-6 text-white shadow-[0_12px_28px_-10px_rgba(124,98,245,0.55)]"
+          className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl px-6 py-5 text-white shadow-[0_12px_28px_-10px_rgba(124,98,245,0.55)]"
           style={{ backgroundImage: "linear-gradient(100deg, #7c7df3 0%, #7461f4 62%, #7a60f5 100%)" }}
         >
           <span
