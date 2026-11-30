@@ -4,7 +4,7 @@ import { HortifrutTabs } from "@/components/compras/hortifrut-tabs";
 export default function HortifrutLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="space-y-4">
-      <PageHeader className="print:hidden" title="Hortifrut" subtitle="Compras" />
+      <PageHeader className="print:hidden" tone="green" title="Hortifrut" subtitle="Compras" />
       <HortifrutTabs />
       {children}
     </div>
