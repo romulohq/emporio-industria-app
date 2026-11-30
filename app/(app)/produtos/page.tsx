@@ -17,13 +17,22 @@ export default async function ProdutosPage() {
 
   return (
     <div className="space-y-4">
-      {/* teste de layout: cartão roxo (como o topo da Produtividade) com uma linha laranja na base */}
-      <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl bg-gradient-to-br from-[#7c3aed] via-[#4f46e5] to-[#2563eb] px-6 pb-7 pt-6 text-white shadow-[0_12px_28px_-14px_rgba(79,70,229,0.6)]">
-        <span aria-hidden className="pointer-events-none absolute -right-16 -top-28 h-60 w-60 rounded-full bg-white/10" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-24 right-40 h-36 w-36 rounded-full bg-white/[0.07]" />
+      {/* cartão roxo no mesmo tom do Painel, com uma linha laranja na base */}
+      <div
+        className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-2xl px-6 pb-7 pt-6 text-white shadow-[0_12px_28px_-10px_rgba(124,98,245,0.55)]"
+        style={{ backgroundImage: "linear-gradient(100deg, #7c7df3 0%, #7461f4 62%, #7a60f5 100%)" }}
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-[66%] top-1/2 aspect-square h-[240%] -translate-y-1/2 rounded-full bg-white/[0.12]"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -bottom-[70%] right-[4%] aspect-square h-[120%] rounded-full bg-white/[0.07]"
+        />
         <div className="relative">
           <h1 className="text-2xl font-medium tracking-tight">Produtos e fichas técnicas</h1>
-          <p className="mt-1 text-sm text-white/85">
+          <p className="mt-1 text-sm text-white/80">
             {(products ?? []).length} produtos · cadastro, estoque mínimo e fichas técnicas
           </p>
         </div>
