@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth/get-session";
 import { EstoqueTabs } from "@/components/stock/estoque-tabs";
@@ -42,13 +43,11 @@ export default async function ContagemDoDiaPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-4">
-      <div className="print:hidden">
-        <h1 className="text-xl font-semibold text-neutral-900">Estoque</h1>
-        <p className="text-sm text-neutral-500">
-          Contagem da câmara — Fábrica Osório de Paiva. Informe as caixas contadas; o estoque em unidades e o
-          nível de abastecimento do mínimo são calculados na hora.
-        </p>
-      </div>
+      <PageHeader
+        className="print:hidden"
+        title="Estoque"
+        subtitle="Contagem da câmara — Fábrica Osório de Paiva. Informe as caixas contadas; o estoque em unidades e o nível de abastecimento do mínimo são calculados na hora."
+      />
 
       <EstoqueTabs />
 

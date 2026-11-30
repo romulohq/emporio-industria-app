@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { RouteForm } from "@/components/admin/route-form";
 import { UnitFilter } from "@/components/orders/unit-filter";
@@ -41,7 +42,7 @@ export default async function RotasPage({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-neutral-900 print:hidden">Rotas de entrega</h1>
+      <PageHeader className="print:hidden" title="Rotas de entrega" subtitle="Dias de entrega e prazos de cada rota." />
 
       {unitsList.length > 0 && (
         <div className="print:hidden">

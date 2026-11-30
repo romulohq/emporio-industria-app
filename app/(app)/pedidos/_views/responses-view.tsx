@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
@@ -94,14 +95,16 @@ export async function ResponsesView({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Respostas das lojas</h1>
-        <p className="text-sm text-neutral-500">
-          Últimos {MAX_SESSIONS} envios do formulário de estoque, um por loja/horário — clique em
-          &ldquo;Ver detalhes&rdquo; pra abrir os produtos daquele envio. Para apagar registros, marque os envios e use &ldquo;Excluir
-          selecionados&rdquo; (ou a lixeira da linha).
-        </p>
-      </div>
+      <PageHeader
+        title="Respostas das lojas"
+        subtitle={
+          <>
+            Últimos {MAX_SESSIONS} envios do formulário de estoque, um por loja/horário — clique em
+            &ldquo;Ver detalhes&rdquo; pra abrir os produtos daquele envio. Para apagar registros, marque os envios e use
+            &ldquo;Excluir selecionados&rdquo; (ou a lixeira da linha).
+          </>
+        }
+      />
 
       <PedidosTabs isAdmin basePath={ctx.basePath} />
 

@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { requireUser } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
@@ -51,7 +52,7 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-neutral-900">{ctx.title}</h1>
+      <PageHeader title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
 

@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
@@ -27,12 +28,15 @@ export default async function UsuariosPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-neutral-900">Usuários</h1>
-        <Link href="/admin/usuarios/novo">
-          <Button>Novo usuário</Button>
-        </Link>
-      </div>
+      <PageHeader
+        title="Usuários"
+        subtitle="Quem acessa o Fabri e em quais setores."
+        actions={
+          <Link href="/admin/usuarios/novo">
+            <Button>Novo usuário</Button>
+          </Link>
+        }
+      />
 
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-left text-sm">

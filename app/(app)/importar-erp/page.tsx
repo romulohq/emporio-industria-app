@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { requireAdmin } from "@/lib/auth/get-session";
 import { ImportErp } from "@/components/erp/import-erp";
 import { MonthlyTotals } from "@/components/erp/monthly-totals";
@@ -30,12 +31,7 @@ export default async function ImportarErpPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Importar relatório do ERP</h1>
-        <p className="text-sm text-neutral-500">
-          Ordens de Produção do Everest 3.0 (Fábrica Congelados). Alimenta a aba Produtividade.
-        </p>
-      </div>
+      <PageHeader title="Importar relatório do ERP" subtitle="Ordens de Produção do Everest 3.0 (Fábrica Congelados). Alimenta a aba Produtividade." />
 
       <ImportErp />
 

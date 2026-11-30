@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/get-session";
@@ -20,12 +21,7 @@ export default async function SetoresPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Setores</h1>
-        <p className="text-sm text-neutral-500">
-          Cadastre quem produz o quê em cada setor — isso alimenta a ordem de produção impressa.
-        </p>
-      </div>
+      <PageHeader title="Setores" subtitle="Cadastre quem produz o quê em cada setor — isso alimenta a ordem de produção impressa." />
       <ul className="grid gap-3 sm:grid-cols-2">
         {sectorsList.map((sector) => {
           const sectorProducts = productsList.filter((p) => p.sector_id === sector.id);

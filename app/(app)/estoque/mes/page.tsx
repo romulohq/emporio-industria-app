@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -60,10 +61,7 @@ export default async function VisaoDoMesPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Estoque</h1>
-        <p className="text-sm text-neutral-500">Fábrica Osório de Paiva</p>
-      </div>
+      <PageHeader title="Estoque" subtitle="Fábrica Osório de Paiva" />
 
       <EstoqueTabs />
 

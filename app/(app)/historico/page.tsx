@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { createClient } from "@/lib/supabase/server";
 import { MOVEMENT_LABELS } from "@/lib/format/labels";
 import { formatDateTime, formatQuantity } from "@/lib/format/labels";
@@ -28,10 +29,7 @@ export default async function HistoricoPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Histórico de movimentações</h1>
-        <p className="text-sm text-neutral-500">Últimos 200 lançamentos, mais recentes primeiro.</p>
-      </div>
+      <PageHeader title="Histórico de movimentações" subtitle="Últimos 200 lançamentos, mais recentes primeiro." />
 
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-left text-sm">

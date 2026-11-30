@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
@@ -37,12 +38,15 @@ export default async function LojasPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-neutral-900">Lojas</h1>
-        <Link href="/admin/lojas/nova">
-          <Button>Nova loja</Button>
-        </Link>
-      </div>
+      <PageHeader
+        title="Lojas"
+        subtitle="Lojas que fazem pedidos, seus links e estoques mínimos."
+        actions={
+          <Link href="/admin/lojas/nova">
+            <Button>Nova loja</Button>
+          </Link>
+        }
+      />
 
       <div className="grid gap-3 lg:grid-cols-2">
         {FRONTS.map((f) => (

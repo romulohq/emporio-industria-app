@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { ChevronRight, Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -72,12 +73,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Pedidos — histórico</h1>
-        <p className="text-sm text-neutral-500">
-          Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos.
-        </p>
-      </div>
+      <PageHeader title="Pedidos — histórico" subtitle="Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos." />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
 

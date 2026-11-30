@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { ChevronRight, Printer, Truck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -274,17 +275,15 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Pedidos — por dia</h1>
-          <p className="text-sm text-neutral-500">
-            {ctx.bySector
-              ? "Gerado automaticamente a partir do estoque relatado pelas lojas da Unidade Rui Barbosa, considerando o dia de entrega cadastrado de cada loja."
-              : "Gerado automaticamente a partir do estoque de congelados relatado pelas lojas, em pacotes, considerando o dia de entrega cadastrado de cada loja."}
-          </p>
-        </div>
-        {profile.is_admin && <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} />}
-      </div>
+      <PageHeader
+        title="Pedidos — por dia"
+        subtitle={
+          ctx.bySector
+            ? "Gerado automaticamente a partir do estoque relatado pelas lojas da Unidade Rui Barbosa, considerando o dia de entrega cadastrado de cada loja."
+            : "Gerado automaticamente a partir do estoque de congelados relatado pelas lojas, em pacotes, considerando o dia de entrega cadastrado de cada loja."
+        }
+        actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} /> : undefined}
+      />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
 

@@ -21,7 +21,7 @@ export function HortifrutTabs() {
           className={cn(
             "shrink-0 border-b-2 px-3 py-2 text-sm font-medium",
             pathname === tab.href
-              ? "border-orange-600 text-orange-700"
+              ? "border-[#6b5be6] text-[#6b5be6]"
               : "border-transparent text-neutral-500 hover:text-neutral-800"
           )}
         >

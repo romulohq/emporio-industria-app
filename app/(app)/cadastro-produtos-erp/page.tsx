@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { requireAdmin } from "@/lib/auth/get-session";
 import { CatalogEditor, type PendingProduct } from "@/components/erp/catalog-editor";
 import { suggestUnitMeasure, suggestWeightKg } from "@/lib/erp/analyze";
@@ -38,12 +39,7 @@ export default async function CadastroProdutosErpPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Produtos ERP</h1>
-        <p className="text-sm text-neutral-500">
-          Catálogo dos itens do Everest: setor, grupo e peso por unidade (para converter unidades em kg na Produtividade).
-        </p>
-      </div>
+      <PageHeader title="Produtos ERP" subtitle="Catálogo dos itens do Everest: setor, grupo e peso por unidade (para converter unidades em kg na Produtividade)." />
       <CatalogEditor initialItems={catalog} pending={pending} />
     </div>
   );
