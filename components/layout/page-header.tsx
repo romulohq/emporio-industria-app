@@ -6,18 +6,21 @@ const TONES = {
     gradient: "linear-gradient(100deg, #7c7df3 0%, #7461f4 62%, #7a60f5 100%)",
     shadow: "shadow-[0_12px_28px_-10px_rgba(124,98,245,0.55)]",
     text: "",
+    line: "bg-orange-500",
   },
   green: {
     gradient: "linear-gradient(100deg, #9ad66a 0%, #8fce5f 55%, #7dbd4f 100%)",
     shadow: "shadow-[0_12px_28px_-10px_rgba(125,189,79,0.55)]",
     // o verde é claro: uma sombra leve no texto mantém o branco legível
     text: "[text-shadow:0_1px_2px_rgba(0,0,0,0.22)]",
+    // cinza esverdeado que combina com o verde (no lugar do laranja)
+    line: "bg-[#c4c7b6]",
   },
 } as const;
 
 /**
  * Cabeçalho das telas do menu: cartão roxo (o mesmo tom do Painel) com o título, uma frase de apoio e,
- * à direita, as ações da tela; logo abaixo, uma linha laranja separada que divide o topo do conteúdo.
+ * à direita, as ações da tela; logo abaixo, uma linha separada (laranja; cinza esverdeado no tom verde) que divide o topo do conteúdo.
  */
 export function PageHeader({
   title,
@@ -55,7 +58,7 @@ export function PageHeader({
         </div>
         {actions && <div className={cn("relative ml-auto flex flex-wrap items-center gap-3")}>{actions}</div>}
       </div>
-      <div aria-hidden className="mt-3.5 h-1 rounded-full bg-orange-500" />
+      <div aria-hidden className={cn("mt-3.5 h-1 rounded-full", t.line)} />
     </div>
   );
 }
