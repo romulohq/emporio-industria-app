@@ -5,32 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { UserRowMenu } from "@/components/admin/user-row-menu";
 import { requireAdmin } from "@/lib/auth/get-session";
-import type { Profile, Sector, UserSector } from "@/lib/types/database.types";
+import { MENU_ITEMS, allowedMenus } from "@/lib/nav/menu";
+import type { Profile } from "@/lib/types/database.types";
 
 export default async function UsuariosPage() {
   const { userId } = await requireAdmin();
   const supabase = await createClient();
 
-  const [{ data: profiles }, { data: links }, { data: sectors }] = await Promise.all([
-    supabase.from("profiles").select("*").order("full_name"),
-    supabase.from("user_sectors").select("*"),
-    supabase.from("sectors").select("*").order("name"),
-  ]);
-
-  const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
-  const sectorsByUser = new Map<string, Sector[]>();
-  for (const link of (links ?? []) as UserSector[]) {
-    const list = sectorsByUser.get(link.user_id) ?? [];
-    const sector = sectorsById[link.sector_id];
-    if (sector) list.push(sector);
-    sectorsByUser.set(link.user_id, list);
-  }
+  const { data: profiles } = await supabase.from("profiles").select("*").order("full_name");
+  const labelByKey = Object.fromEntries(MENU_ITEMS.map((i) => [i.key, i.label]));
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Usuários"
-        subtitle="Quem acessa o Fabri e em quais setores."
+        subtitle="Quem acessa o Fabri e quais menus cada pessoa pode ver."
         actions={
           <Link href="/admin/usuarios/novo">
             <Button>Novo usuário</Button>
@@ -45,7 +34,7 @@ export default async function UsuariosPage() {
               <th className="px-4 py-2">Nome</th>
               <th className="px-4 py-2">E-mail</th>
               <th className="px-4 py-2">Perfil</th>
-              <th className="px-4 py-2">Setores</th>
+              <th className="px-4 py-2">Menus liberados</th>
               <th className="px-4 py-2" />
             </tr>
           </thead>
@@ -57,12 +46,14 @@ export default async function UsuariosPage() {
                 </td>
                 <td className="px-4 py-2">{profile.email}</td>
                 <td className="px-4 py-2">
-                  {profile.is_admin ? <Badge tone="blue">Admin</Badge> : <Badge>Setor</Badge>}
+                  {profile.is_admin ? <Badge tone="blue">Admin</Badge> : <Badge>Usuário</Badge>}
                 </td>
                 <td className="px-4 py-2">
-                  {profile.is_admin
-                    ? "Todos"
-                    : (sectorsByUser.get(profile.id) ?? []).map((s) => s.name).join(", ") || "—"}
+                  {(() => {
+                    const menus = allowedMenus(profile.menu_access);
+                    if (menus.length === MENU_ITEMS.length) return "Todos";
+                    return menus.map((k) => labelByKey[k]).join(", ") || "Nenhum";
+                  })()}
                 </td>
                 <td className="px-4 py-2 text-right">
                   <UserRowMenu

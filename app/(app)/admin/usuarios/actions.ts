@@ -9,6 +9,18 @@ import { createUserSchema, updateUserSectorsSchema } from "@/lib/validations/use
 
 export type FormState = { error?: string } | undefined;
 
+/**
+ * O que a pessoa vê é controlado pelos menus liberados (não mais por setor). Para quem não é administrador,
+ * o acesso aos dados continua passando pelos setores, então ligamos todos os setores a ela.
+ */
+async function grantAllSectors(admin: ReturnType<typeof createAdminClient>, userId: string, isAdmin: boolean) {
+  if (isAdmin) return;
+  const { data: sectors } = await admin.from("sectors").select("id");
+  await admin.from("user_sectors").delete().eq("user_id", userId);
+  const rows = (sectors ?? []).map((s) => ({ user_id: userId, sector_id: (s as { id: string }).id }));
+  if (rows.length > 0) await admin.from("user_sectors").insert(rows);
+}
+
 export async function createUser(_prevState: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
 
@@ -17,14 +29,14 @@ export async function createUser(_prevState: FormState, formData: FormData): Pro
     full_name: formData.get("full_name"),
     password: formData.get("password"),
     is_admin: formData.get("is_admin") === "on",
-    sector_ids: formData.getAll("sector_ids"),
+    menu_access: formData.getAll("menu_access"),
   });
 
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
 
-  const { email, full_name, password, is_admin, sector_ids } = parsed.data;
+  const { email, full_name, password, is_admin, menu_access } = parsed.data;
   const admin = createAdminClient();
 
   const { data: created, error: createError } = await admin.auth.admin.createUser({
@@ -41,13 +53,8 @@ export async function createUser(_prevState: FormState, formData: FormData): Pro
   const userId = created.user.id;
 
   // handle_new_user trigger already inserted the profiles row; now set admin flag + sectors.
-  await admin.from("profiles").update({ is_admin, full_name }).eq("id", userId);
-
-  if (sector_ids.length > 0) {
-    await admin
-      .from("user_sectors")
-      .insert(sector_ids.map((sector_id) => ({ user_id: userId, sector_id })));
-  }
+  await admin.from("profiles").update({ is_admin, full_name, menu_access }).eq("id", userId);
+  await grantAllSectors(admin, userId, is_admin);
 
   revalidatePath("/admin/usuarios");
   redirect("/admin/usuarios");
@@ -59,22 +66,16 @@ export async function updateUserSectors(formData: FormData) {
   const parsed = updateUserSectorsSchema.safeParse({
     user_id: formData.get("user_id"),
     is_admin: formData.get("is_admin") === "on",
-    sector_ids: formData.getAll("sector_ids"),
+    menu_access: formData.getAll("menu_access"),
   });
 
   if (!parsed.success) return;
 
-  const { user_id, is_admin, sector_ids } = parsed.data;
+  const { user_id, is_admin, menu_access } = parsed.data;
   const admin = createAdminClient();
 
-  await admin.from("profiles").update({ is_admin }).eq("id", user_id);
-  await admin.from("user_sectors").delete().eq("user_id", user_id);
-
-  if (sector_ids.length > 0) {
-    await admin
-      .from("user_sectors")
-      .insert(sector_ids.map((sector_id) => ({ user_id, sector_id })));
-  }
+  await admin.from("profiles").update({ is_admin, menu_access }).eq("id", user_id);
+  await grantAllSectors(admin, user_id, is_admin);
 
   revalidatePath("/admin/usuarios");
   revalidatePath(`/admin/usuarios/${user_id}`);

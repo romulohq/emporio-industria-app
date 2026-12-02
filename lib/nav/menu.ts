@@ -1,0 +1,21 @@
+/** Itens do menu lateral que podem ser liberados ou escondidos por pessoa (o bloco ADM segue só para administradores). */
+export const MENU_ITEMS = [
+  { key: "dashboard", label: "Painel", href: "/dashboard" },
+  { key: "produtos", label: "Produtos", href: "/produtos" },
+  { key: "estoque", label: "Estoque", href: "/estoque" },
+  { key: "pedidos", label: "Pedidos Rui", href: "/pedidos" },
+  { key: "pedidos-osorio", label: "Pedidos Osório", href: "/pedidos-osorio" },
+  { key: "compras", label: "Compras", href: "/compras/hortifrut" },
+  { key: "produtividade", label: "Produtividade", href: "/produtividade" },
+  { key: "historico", label: "Histórico", href: "/historico" },
+] as const;
+
+export type MenuKey = (typeof MENU_ITEMS)[number]["key"];
+
+export const MENU_KEYS = MENU_ITEMS.map((i) => i.key) as [MenuKey, ...MenuKey[]];
+
+/** Menus liberados da pessoa; sem a lista (coluna ainda não criada), vale o acesso a tudo. */
+export function allowedMenus(menuAccess: readonly string[] | null | undefined): MenuKey[] {
+  if (!menuAccess) return [...MENU_KEYS];
+  return MENU_KEYS.filter((k) => menuAccess.includes(k));
+}

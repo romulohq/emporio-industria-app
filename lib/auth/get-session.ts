@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { MENU_ITEMS, allowedMenus, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 export type SessionContext = {
@@ -45,6 +46,18 @@ export async function requireUser(): Promise<SessionContext> {
     .filter(Boolean);
 
   return { userId: user.id, email: user.email ?? null, profile, sectors };
+}
+
+/**
+ * Barra o acesso a uma seção do menu que a pessoa não tem liberada: manda para o primeiro menu liberado
+ * (ou para "sem acesso", se não houver nenhum). Vale para todos, administradores incluídos.
+ */
+export async function requireMenuAccess(key: MenuKey): Promise<SessionContext> {
+  const session = await requireUser();
+  const allowed = allowedMenus(session.profile.menu_access);
+  if (allowed.includes(key)) return session;
+  const first = MENU_ITEMS.find((i) => allowed.includes(i.key));
+  redirect(first ? first.href : "/sem-acesso");
 }
 
 export async function requireAdmin(): Promise<SessionContext> {

@@ -18,9 +18,12 @@ import { signOut } from "@/app/(auth)/login/actions";
 import { NavLink, labelClass } from "@/components/nav/nav-link";
 import { SidebarGroup } from "@/components/nav/sidebar-group";
 import { SidebarShell } from "@/components/nav/sidebar-shell";
+import { allowedMenus, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 type NavItem = {
+  /** chave do menu liberado por pessoa (lib/nav/menu.ts) */
+  key: MenuKey;
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
@@ -31,20 +34,21 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Painel", icon: LayoutDashboard },
-  { href: "/produtos", label: "Produtos", icon: Package },
-  { href: "/estoque", label: "Estoque", icon: Boxes },
-  { href: "/pedidos", label: "Pedidos Rui", icon: ClipboardList },
-  { href: "/pedidos-osorio", label: "Pedidos Osório", icon: ClipboardList },
+  { key: "dashboard", href: "/dashboard", label: "Painel", icon: LayoutDashboard },
+  { key: "produtos", href: "/produtos", label: "Produtos", icon: Package },
+  { key: "estoque", href: "/estoque", label: "Estoque", icon: Boxes },
+  { key: "pedidos", href: "/pedidos", label: "Pedidos Rui", icon: ClipboardList },
+  { key: "pedidos-osorio", href: "/pedidos-osorio", label: "Pedidos Osório", icon: ClipboardList },
   {
+    key: "compras",
     href: "/compras/hortifrut",
     label: "Compras",
     icon: ShoppingCart,
     basePath: "/compras",
     children: [{ href: "/compras/hortifrut", label: "Hortifrut" }],
   },
-  { href: "/produtividade", label: "Produtividade", icon: BarChart3 },
-  { href: "/historico", label: "Histórico", icon: History },
+  { key: "produtividade", href: "/produtividade", label: "Produtividade", icon: BarChart3 },
+  { key: "historico", href: "/historico", label: "Histórico", icon: History },
 ];
 
 const ADMIN_ITEMS = [
@@ -68,10 +72,11 @@ export function Sidebar({
   /** menu fixo aberto (escolha da pessoa, guardada num cookie) */
   initialPinned?: boolean;
 }) {
+  const allowed = allowedMenus(profile.menu_access);
   return (
     <SidebarShell initialPinned={initialPinned}>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-2 pt-6">
-        {NAV_ITEMS.map((item) =>
+        {NAV_ITEMS.filter((item) => allowed.includes(item.key)).map((item) =>
           item.children ? (
             <SidebarGroup
               key={item.label}

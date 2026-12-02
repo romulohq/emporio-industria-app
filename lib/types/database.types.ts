@@ -121,6 +121,8 @@ export type Profile = {
   full_name: string | null;
   email: string | null;
   is_admin: boolean;
+  /** menus do menu lateral que a pessoa pode ver (ver lib/nav/menu.ts) */
+  menu_access: string[];
   created_at: string;
   updated_at: string;
 };
