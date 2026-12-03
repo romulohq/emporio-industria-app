@@ -6,8 +6,7 @@ import { FilterBar, FilterSelect, SearchField, normalize } from "@/components/ui
 import type { Product, Sector } from "@/lib/types/database.types";
 
 const STATUS = [
-  { value: "low", label: "Estoque baixo" },
-  { value: "ok", label: "Estoque OK" },
+  { value: "active", label: "Ativos" },
   { value: "inactive", label: "Inativos" },
 ];
 
@@ -30,8 +29,7 @@ export function ProductsBrowser({ products, sectors }: { products: Product[]; se
     const q = normalize(query);
     return products.filter((p) => {
       if (sector && p.sector_id !== sector) return false;
-      if (status === "low" && !p.is_low_stock) return false;
-      if (status === "ok" && (p.is_low_stock || !p.active)) return false;
+      if (status === "active" && !p.active) return false;
       if (status === "inactive" && p.active) return false;
       if (q && !normalize(`${p.name} ${p.sku ?? ""}`).includes(q)) return false;
       return true;

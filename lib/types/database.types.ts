@@ -143,6 +143,8 @@ export type Product = {
   order_unit: string | null;
   /** quanto cada pacote tem, na unidade do produto (ex.: 0,35 kg); para levantamentos futuros */
   pack_quantity: number | null;
+  /** preço de custo em R$ por medida (kg, und...); null = ainda não informado */
+  cost_price: number | null;
   current_quantity: number;
   min_quantity: number;
   units_per_box: number;

@@ -21,6 +21,17 @@ export const productSchema = z.object({
       const n = Number(String(v).replace(",", "."));
       return Number.isFinite(n) && n > 0 ? n : null;
     }),
+  cost_price: z
+    .union([z.string(), z.number(), z.null(), z.undefined()])
+    .transform((v, ctx) => {
+      if (v === null || v === undefined || String(v).trim() === "") return null;
+      const n = Number(String(v).trim().replace(",", "."));
+      if (!Number.isFinite(n) || n < 0) {
+        ctx.addIssue({ code: "custom", message: "Informe um preço de custo válido (zero ou mais)" });
+        return z.NEVER;
+      }
+      return n;
+    }),
   min_quantity: z.coerce.number().min(0, "Não pode ser negativo"),
   units_per_box: z.coerce.number().positive("Informe um valor maior que zero").default(1),
   current_quantity: z.coerce.number().min(0, "Não pode ser negativo").optional(),

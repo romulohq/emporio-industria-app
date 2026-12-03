@@ -20,7 +20,7 @@ export default async function ProdutosPage() {
     <div className="space-y-4">
       <PageHeader
         title="Produtos e fichas técnicas"
-        subtitle={`${(products ?? []).length} produtos · cadastro, estoque mínimo e fichas técnicas`}
+        subtitle={`${(products ?? []).length} produtos · cadastro, medida, preço de custo e fichas técnicas`}
         actions={
           <>
             {profile.is_admin && (

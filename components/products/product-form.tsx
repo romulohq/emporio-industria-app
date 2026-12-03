@@ -124,7 +124,7 @@ export function ProductForm({
           <Input id="sku" name="sku" defaultValue={product?.sku ?? ""} />
         </div>
         <div>
-          <Label htmlFor="unit">Unidade</Label>
+          <Label htmlFor="unit">Medida</Label>
           <Select id="unit" name="unit" defaultValue={product?.unit ?? "und"} required>
             {unitOptionsFor(product?.unit).map((u) => (
               <option key={u.value} value={u.value}>
@@ -137,6 +137,22 @@ export function ProductForm({
 
       {isProduct && (
         <>
+          <div>
+            <Label htmlFor="cost_price">Preço de custo (R$ por medida, opcional)</Label>
+            <Input
+              id="cost_price"
+              name="cost_price"
+              type="number"
+              step="any"
+              min={0}
+              placeholder="ex.: 12,50"
+              defaultValue={product?.cost_price ?? ""}
+            />
+            <p className="mt-1 text-xs text-neutral-500">
+              Quanto custa cada kg (ou und, L...) conforme a medida escolhida acima.
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor="min_quantity">Estoque mínimo</Label>

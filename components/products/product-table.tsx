@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { LowStockBadge } from "@/components/products/low-stock-badge";
 import { Badge } from "@/components/ui/badge";
-import { formatQuantity } from "@/lib/format/labels";
 import type { Product, Sector } from "@/lib/types/database.types";
+
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 export function ProductTable({
   products,
@@ -22,9 +22,8 @@ export function ProductTable({
           <tr>
             <th className="px-4 py-2">Produto</th>
             <th className="px-4 py-2">Setor</th>
-            <th className="px-4 py-2">Estoque atual</th>
-            <th className="px-4 py-2">Mínimo</th>
-            <th className="px-4 py-2">Situação</th>
+            <th className="px-4 py-2">Medida</th>
+            <th className="px-4 py-2">Preço de custo</th>
             <th className="px-4 py-2" />
           </tr>
         </thead>
@@ -32,17 +31,23 @@ export function ProductTable({
           {products.map((product) => (
             <tr key={product.id} className="border-t border-neutral-100">
               <td className="px-4 py-2">
-                <div className="font-medium text-neutral-900">{product.name}</div>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-neutral-900">{product.name}</span>
+                  {!product.active && <Badge tone="neutral">Inativo</Badge>}
+                </div>
                 {product.sku && <div className="text-xs text-neutral-500">Cód. {product.sku}</div>}
               </td>
               <td className="px-4 py-2">{sectorsById[product.sector_id]?.name ?? "—"}</td>
-              <td className="px-4 py-2">{formatQuantity(product.current_quantity, product.unit)}</td>
-              <td className="px-4 py-2">{formatQuantity(product.min_quantity, product.unit)}</td>
+              <td className="px-4 py-2">{product.unit}</td>
               <td className="px-4 py-2">
-                <div className="flex items-center gap-2">
-                  <LowStockBadge isLow={product.is_low_stock} />
-                  {!product.active && <Badge tone="neutral">Inativo</Badge>}
-                </div>
+                {product.cost_price === null ? (
+                  <span className="text-neutral-400">—</span>
+                ) : (
+                  <>
+                    {brl.format(product.cost_price)}
+                    <span className="text-xs text-neutral-400"> / {product.unit}</span>
+                  </>
+                )}
               </td>
               <td className="px-4 py-2 text-right">
                 <Link href={`/produtos/${product.id}`} className="text-amber-700 hover:underline">

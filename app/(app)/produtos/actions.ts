@@ -101,6 +101,7 @@ export async function createProduct(_prevState: FormState, formData: FormData): 
     units_per_box: formData.get("units_per_box") || undefined,
     order_unit: formData.get("order_unit") ?? undefined,
     pack_quantity: formData.get("pack_quantity"),
+    cost_price: formData.get("cost_price"),
     current_quantity: formData.get("current_quantity"),
     production_group: formData.get("production_group"),
   });
@@ -190,6 +191,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
     units_per_box: formData.get("units_per_box") || undefined,
     order_unit: formData.get("order_unit") ?? undefined,
     pack_quantity: formData.get("pack_quantity"),
+    cost_price: formData.get("cost_price"),
     production_group: formData.get("production_group"),
   });
 
@@ -239,6 +241,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
       units_per_box: parsed.data.units_per_box,
       order_unit: parsed.data.order_unit,
       pack_quantity: parsed.data.pack_quantity,
+      cost_price: parsed.data.cost_price,
       production_group: parsed.data.production_group,
     })
     .eq("id", id);
