@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/get-session";
+import { requireAreaAccess } from "@/lib/auth/get-session";
 import { StoreDeliverySchedule } from "@/components/admin/store-delivery-schedule";
 import type { DeliveryRoute, Store, StoreDeliveryDay } from "@/lib/types/database.types";
 
 export default async function LojaPrazosPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
   const { id } = await params;
   const supabase = await createClient();
 

@@ -4,7 +4,7 @@ import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/get-session";
+import { requireAreaAccess } from "@/lib/auth/get-session";
 import { createStoreSchema, updateStoreSchema } from "@/lib/validations/store";
 import { storeProductMinRowSchema } from "@/lib/validations/store-product-min";
 import { storeWeekdaysSchema } from "@/lib/validations/delivery-schedule";
@@ -13,7 +13,7 @@ import { relinkStoreReports } from "@/lib/orders/relink-store-reports";
 export type FormState = { error?: string } | undefined;
 
 export async function createStore(_prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
 
   const parsed = createStoreSchema.safeParse({
     route_id: formData.get("route_id"),
@@ -36,7 +36,7 @@ export async function createStore(_prevState: FormState, formData: FormData): Pr
 }
 
 export async function updateStore(_prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
 
   const parsed = updateStoreSchema.safeParse({
     id: formData.get("id"),
@@ -68,7 +68,7 @@ export async function updateStore(_prevState: FormState, formData: FormData): Pr
 }
 
 export async function regenerateStoreToken(formData: FormData) {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
   const storeId = String(formData.get("store_id"));
   const supabase = await createClient();
   const newToken = randomBytes(16).toString("hex");
@@ -77,7 +77,7 @@ export async function regenerateStoreToken(formData: FormData) {
 }
 
 export async function saveStoreDeliverySchedule(formData: FormData) {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
 
   let weekdaysRaw: unknown;
   try {
@@ -123,7 +123,7 @@ export async function saveStoreDeliverySchedule(formData: FormData) {
 }
 
 export async function saveStoreProductMins(formData: FormData) {
-  await requireAdmin();
+  await requireAreaAccess("lojas");
   const storeId = String(formData.get("store_id"));
 
   const rows: { product_id: string; min_quantity: number }[] = [];

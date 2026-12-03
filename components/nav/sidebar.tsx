@@ -18,7 +18,7 @@ import { signOut } from "@/app/(auth)/login/actions";
 import { NavLink, labelClass } from "@/components/nav/nav-link";
 import { SidebarGroup } from "@/components/nav/sidebar-group";
 import { SidebarShell } from "@/components/nav/sidebar-shell";
-import { allowedMenus, type MenuKey } from "@/lib/nav/menu";
+import { allowedAreas, allowedMenus, type AreaKey, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 type NavItem = {
@@ -51,11 +51,12 @@ const NAV_ITEMS: NavItem[] = [
   { key: "historico", href: "/historico", label: "Histórico", icon: History },
 ];
 
-const ADMIN_ITEMS = [
+/** `area`: itens que dá para liberar a quem não é administrador; os demais são só de administradores */
+const ADMIN_ITEMS: { href: string; label: string; icon: typeof Users; area?: AreaKey }[] = [
   { href: "/admin/usuarios", label: "Usuários", icon: Users },
   { href: "/admin/setores", label: "Setores", icon: Building2 },
-  { href: "/admin/lojas", label: "Lojas", icon: Store },
-  { href: "/admin/rotas", label: "Rotas", icon: Route },
+  { href: "/admin/lojas", label: "Lojas", icon: Store, area: "lojas" },
+  { href: "/admin/rotas", label: "Rotas", icon: Route, area: "rotas" },
   { href: "/importar-erp", label: "Importar ERP", icon: FileUp },
   { href: "/cadastro-produtos-erp", label: "Produtos ERP", icon: Tags },
 ];
@@ -73,6 +74,8 @@ export function Sidebar({
   initialPinned?: boolean;
 }) {
   const allowed = allowedMenus(profile.menu_access);
+  const areas = allowedAreas(profile.menu_access, profile.is_admin);
+  const adminItems = ADMIN_ITEMS.filter((item) => (profile.is_admin ? true : item.area && areas.includes(item.area)));
   return (
     <SidebarShell initialPinned={initialPinned}>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-2 pt-6">
@@ -95,7 +98,7 @@ export function Sidebar({
           )
         )}
 
-        {profile.is_admin && (
+        {adminItems.length > 0 && (
           <>
             {/* recolhido, o título vira uma linha fina que separa o bloco */}
             <div className="relative mb-1 mt-5 h-5">
@@ -106,7 +109,7 @@ export function Sidebar({
               </p>
               <hr className="absolute inset-x-3 top-2.5 border-neutral-200 group-data-[open=true]/sb:hidden" />
             </div>
-            {ADMIN_ITEMS.map((item) => (
+            {adminItems.map((item) => (
               <NavLink
                 key={item.href}
                 href={item.href}

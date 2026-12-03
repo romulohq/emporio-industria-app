@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireAdmin } from "@/lib/auth/get-session";
+import { requireAreaAccess } from "@/lib/auth/get-session";
 import { createRouteSchema } from "@/lib/validations/route";
 import { scheduleSchema, applyRouteImpactSchema } from "@/lib/validations/delivery-schedule";
 import { computeRouteScheduleImpact } from "@/lib/orders/route-schedule-impact";
@@ -16,7 +16,7 @@ import type { StoreDeliveryDay, Weekday } from "@/lib/types/database.types";
 export type FormState = { error?: string } | undefined;
 
 export async function createRoute(_prevState: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAreaAccess("rotas");
 
   const parsed = createRouteSchema.safeParse({
     name: formData.get("name"),
@@ -42,7 +42,7 @@ export async function createRoute(_prevState: FormState, formData: FormData): Pr
 }
 
 export async function saveUnitSchedule(formData: FormData) {
-  await requireAdmin();
+  await requireAreaAccess("rotas");
 
   const unitId = String(formData.get("unit_id"));
   let rawEntries: unknown;
@@ -138,7 +138,7 @@ export async function saveUnitSchedule(formData: FormData) {
 
 /** Applies (regenerates) the day orders flagged as impacted by a route/schedule change. */
 export async function applyRouteScheduleImpact(formData: FormData) {
-  const { userId } = await requireAdmin();
+  const { userId } = await requireAreaAccess("rotas");
 
   const parsed = applyRouteImpactSchema.safeParse({
     unit_id: formData.get("unit_id"),

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/get-session";
+import { requireAreaAccess } from "@/lib/auth/get-session";
 import { Button } from "@/components/ui/button";
 import { DiffList } from "@/components/orders/diff-list";
 import { diffDayOrders } from "@/lib/orders/diff-day-orders";
@@ -15,7 +15,7 @@ export default async function RevisarImpactoRotaPage({
 }: {
   searchParams: Promise<{ unit_id?: string; sector_ids?: string | string[]; delivery_dates?: string | string[] }>;
 }) {
-  await requireAdmin();
+  await requireAreaAccess("rotas");
   const { unit_id, sector_ids, delivery_dates } = await searchParams;
 
   const sectorIds = sector_ids ? (Array.isArray(sector_ids) ? sector_ids : [sector_ids]) : [];

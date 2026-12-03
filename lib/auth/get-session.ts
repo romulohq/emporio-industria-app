@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { MENU_ITEMS, allowedMenus, type MenuKey } from "@/lib/nav/menu";
+import { MENU_ITEMS, allowedAreas, allowedMenus, type AreaKey, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 export type SessionContext = {
@@ -58,6 +58,13 @@ export async function requireMenuAccess(key: MenuKey): Promise<SessionContext> {
   if (allowed.includes(key)) return session;
   const first = MENU_ITEMS.find((i) => allowed.includes(i.key));
   redirect(first ? first.href : "/sem-acesso");
+}
+
+/** Áreas do ADM (Lojas, Rotas) liberadas a quem não é administrador: administradores entram sempre. */
+export async function requireAreaAccess(key: AreaKey): Promise<SessionContext> {
+  const session = await requireUser();
+  if (allowedAreas(session.profile.menu_access, session.profile.is_admin).includes(key)) return session;
+  redirect("/dashboard");
 }
 
 export async function requireAdmin(): Promise<SessionContext> {
