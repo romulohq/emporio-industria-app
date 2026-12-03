@@ -5,15 +5,16 @@ import { requireUser } from "@/lib/auth/get-session";
 import { Button } from "@/components/ui/button";
 import { ProductsBrowser } from "@/components/products/products-browser";
 import { ProdutosTabs } from "@/components/products/produtos-tabs";
-import type { Product, Sector } from "@/lib/types/database.types";
+import type { Product, ProductionUnit, Sector } from "@/lib/types/database.types";
 
 export default async function ProdutosPage() {
   const { profile } = await requireUser();
   const supabase = await createClient();
 
-  const [{ data: products }, { data: sectors }] = await Promise.all([
+  const [{ data: products }, { data: sectors }, { data: units }] = await Promise.all([
     supabase.from("products").select("*").is("converted_to", null).order("name"),
     supabase.from("sectors").select("*").order("name"),
+    supabase.from("production_units").select("*"),
   ]);
 
   return (
@@ -40,7 +41,11 @@ export default async function ProdutosPage() {
 
       <ProdutosTabs />
 
-      <ProductsBrowser products={(products ?? []) as Product[]} sectors={(sectors ?? []) as Sector[]} />
+      <ProductsBrowser
+        products={(products ?? []) as Product[]}
+        sectors={(sectors ?? []) as Sector[]}
+        units={(units ?? []) as ProductionUnit[]}
+      />
     </div>
   );
 }

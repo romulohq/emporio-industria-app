@@ -277,3 +277,36 @@ export async function toggleProductActive(id: string, active: boolean) {
   await supabase.from("products").update({ active }).eq("id", id);
   revalidatePath("/produtos");
 }
+
+const saveCostsSchema = z
+  .array(
+    z.object({
+      product_id: z.string().uuid(),
+      cost_price: z.number().min(0).nullable(),
+    })
+  )
+  .min(1)
+  .max(500);
+
+/** Salva de uma vez os preços de custo digitados na lista de produtos (vazio = sem custo). */
+export async function saveProductCosts(input: unknown): Promise<{ error?: string; ok?: boolean }> {
+  await requireUser();
+  const parsed = saveCostsSchema.safeParse(input);
+  if (!parsed.success) return { error: "Valores inválidos: o preço de custo não pode ser negativo." };
+
+  const supabase = await createClient();
+  for (const row of parsed.data) {
+    const { data, error } = await supabase
+      .from("products")
+      .update({ cost_price: row.cost_price })
+      .eq("id", row.product_id)
+      .select("id");
+    // sem acesso ao setor, o banco não dá erro: simplesmente não altera nenhuma linha
+    if (error || !data || data.length === 0) {
+      return { error: "Não foi possível salvar todos os preços. Verifique se você tem acesso ao setor do produto." };
+    }
+  }
+
+  revalidatePath("/produtos");
+  return { ok: true };
+}
