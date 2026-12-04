@@ -34,6 +34,16 @@ import type {
 
 type StoreSendState = "on_time" | "late" | "none";
 
+type OsorioStoreRow = {
+  storeId: string;
+  name: string;
+  group: "in_time" | "after_deadline" | "unsent";
+  awaitingApproval: boolean;
+  /** quando a loja enviou (no prazo/depois do prazo) ou, para quem não enviou, quando foi o último pedido usado */
+  at: number | null;
+  items: { name: string; quantity: string }[];
+};
+
 type CycleReport = {
   id: string;
   store_id: string;
@@ -265,6 +275,68 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
     consideredByDate.set(date, list);
   }
 
+  // Osório: lista de lojas por envio (no prazo, depois do prazo, sem pedido novo), com data e hora
+  const GROUP_ORDER = ["in_time", "after_deadline", "unsent"];
+  const osorioStoresByDate = new Map<string, OsorioStoreRow[]>();
+  if (!ctx.bySector) {
+    const unsentNeedingDate = new Set<string>();
+    for (const date of checkDates) {
+      const scheduled = scheduledStoreIdsByDate.get(date) ?? new Set<string>();
+      const deadlineMs = sendDeadlineForDelivery(date).getTime();
+      const dateOrders = (orders ?? []).filter((o) => o.delivery_date === date);
+      const list: OsorioStoreRow[] = [...scheduled].map((id) => {
+        const classified = classifyCycleReports(reportsByKey.get(`${date}:${id}`) ?? [], deadlineMs, lastDecisionByReport);
+        const sent = classified?.state === "on_time" || classified?.state === "late";
+        const items: OsorioStoreRow["items"] = [];
+        let usedAt: number | null = null;
+        for (const order of dateOrders) {
+          const c = (contributionsByOrder.get(order.id) ?? []).find((x) => x.store_id === id);
+          if (!c) continue;
+          const product = productsById[order.product_id];
+          if (c.quantity > 0 && product) items.push({ name: product.name, quantity: formatQuantity(c.quantity, orderUnitOf(product)) });
+          const report = c.report_id ? reportById.get(c.report_id) : undefined;
+          if (report) usedAt = Math.max(usedAt ?? 0, new Date(report.created_at).getTime());
+        }
+        items.sort((a, b) => a.name.localeCompare(b.name));
+        if (!sent && usedAt === null) unsentNeedingDate.add(id);
+        return {
+          storeId: id,
+          name: storeNameById[id] ?? "?",
+          group: !sent ? "unsent" : classified!.sentAt > deadlineMs ? "after_deadline" : "in_time",
+          awaitingApproval: classified?.state === "late",
+          at: sent ? classified!.sentAt : usedAt,
+          items,
+        };
+      });
+      list.sort(
+        (a, b) =>
+          GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
+          (a.at ?? Infinity) - (b.at ?? Infinity) ||
+          a.name.localeCompare(b.name)
+      );
+      osorioStoresByDate.set(date, list);
+    }
+    // a loja sem pedido novo cujo pedido usado não aparece nas contribuições (tudo acima do mínimo): busca o último pedido dela
+    if (unsentNeedingDate.size) {
+      const lastByStore = new Map<string, number>();
+      await Promise.all(
+        [...unsentNeedingDate].map(async (storeId) => {
+          const { data } = await supabase
+            .from("store_stock_reports")
+            .select("created_at")
+            .eq("store_id", storeId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (data?.created_at) lastByStore.set(storeId, new Date(data.created_at as string).getTime());
+        })
+      );
+      for (const list of osorioStoresByDate.values()) {
+        for (const entry of list) if (entry.group === "unsent" && entry.at === null) entry.at = lastByStore.get(entry.storeId) ?? null;
+      }
+    }
+  }
+
   // only give an in-production delivery its own section if there's actually something expected
   // for it (an order already, or at least one store scheduled) — otherwise there's nothing to
   // warn about and it would just be an empty section for a day with nothing due
@@ -345,7 +417,11 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
             )}
           </div>
 
-          {(consideredByDate.get(deliveryDate)?.length ?? 0) > 0 && (
+          {!ctx.bySector && (osorioStoresByDate.get(deliveryDate)?.length ?? 0) > 0 && (
+            <OsorioStoreList stores={osorioStoresByDate.get(deliveryDate)!} />
+          )}
+
+          {ctx.bySector && (consideredByDate.get(deliveryDate)?.length ?? 0) > 0 && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-400">
                 <span className="font-medium text-neutral-500">Lojas consideradas nesta ordem</span>
@@ -378,17 +454,32 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
             {[...bySector.entries()].map(([sectorId, sectorOrders]) => {
               const maxVersion = sectorOrders.reduce((max, o) => Math.max(max, o.current_version ?? 1), 1);
               if (!ctx.bySector) sectorOrders.sort((a, b) => (productsById[a.product_id]?.name ?? "").localeCompare(productsById[b.product_id]?.name ?? ""));
+              const Card = ctx.bySector ? "div" : "details";
+              const Head = ctx.bySector ? "div" : "summary";
               return (
-              <div key={sectorId} className="rounded-lg border border-neutral-200 bg-white">
-                <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
+              <Card key={sectorId} className={`rounded-lg border border-neutral-200 bg-white ${ctx.bySector ? "" : "group/all"}`}>
+                <Head
+                  className={
+                    ctx.bySector
+                      ? "flex items-center justify-between border-b border-neutral-100 px-4 py-3"
+                      : "flex cursor-pointer list-none items-center justify-between px-4 py-3 group-open/all:border-b group-open/all:border-neutral-100 [&::-webkit-details-marker]:hidden"
+                  }
+                >
                   <span className="flex items-center gap-2 font-semibold text-neutral-900">
-                    {ctx.bySector ? sectorsById[sectorId]?.name : "Produtos do pedido"}
+                    {!ctx.bySector && <ChevronRight className="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open/all:rotate-90" />}
+                    {ctx.bySector ? sectorsById[sectorId]?.name : "Somatório da produção"}
                     {maxVersion > 1 && (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
                         Versão {maxVersion}
                       </span>
                     )}
                   </span>
+                  {!ctx.bySector && (
+                    <span className="text-xs text-neutral-500">
+                      {sectorOrders.length} produtos · <span className="group-open/all:hidden">clique para ver</span>
+                      <span className="hidden group-open/all:inline">clique para recolher</span>
+                    </span>
+                  )}
                   {ctx.bySector && (
                   <div className="flex flex-wrap items-center gap-3">
                     <Link
@@ -401,7 +492,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
                     </Link>
                   </div>
                   )}
-                </div>
+                </Head>
                 <div className="divide-y divide-neutral-100">
                   {sectorOrders.map((order) => {
                     const product = productsById[order.product_id];
@@ -483,12 +574,83 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
                     );
                   })}
                 </div>
-              </div>
+              </Card>
               );
             })}
           </div>
           )}
         </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const fmtSent = (ms: number) => {
+  const d = new Date(ms);
+  const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit" }).format(d);
+  const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" }).format(d);
+  return `${day} às ${time}`;
+};
+
+const OSORIO_GROUPS = [
+  { key: "in_time", title: "Enviaram no prazo", dot: "bg-green-500", summary: "No prazo", tone: "text-green-600" },
+  { key: "after_deadline", title: "Enviaram depois do prazo", dot: "bg-orange-400", summary: "Depois do prazo", tone: "text-orange-500" },
+  { key: "unsent", title: "Sem pedido novo — a ordem usa o último pedido enviado", dot: "bg-neutral-300", summary: "Sem pedido novo", tone: "text-neutral-500" },
+] as const;
+
+/** Ordem da Osório: as lojas e o envio de cada uma (data e hora) vêm antes do somatório dos produtos. */
+function OsorioStoreList({ stores }: { stores: OsorioStoreRow[] }) {
+  return (
+    <div className="space-y-4 rounded-lg border border-neutral-200 bg-white p-4">
+      <div className="grid grid-cols-3 gap-3">
+        {OSORIO_GROUPS.map((g) => (
+          <div key={g.key} className="rounded-lg bg-neutral-50 px-3 py-2">
+            <p className="text-xs text-neutral-500">{g.summary}</p>
+            <p className={`text-2xl font-semibold ${g.tone}`}>{stores.filter((x) => x.group === g.key).length}</p>
+          </div>
+        ))}
+      </div>
+
+      {OSORIO_GROUPS.map((g) => {
+        const rows = stores.filter((x) => x.group === g.key);
+        if (rows.length === 0) return null;
+        return (
+          <div key={g.key} className="space-y-1.5">
+            <p className="text-xs font-medium text-neutral-500">{g.title}</p>
+            <div className={`divide-y divide-neutral-100 overflow-hidden rounded-lg border border-neutral-200 ${g.key === "unsent" ? "bg-neutral-50" : ""}`}>
+              {rows.map((row) => (
+                <details key={row.storeId} className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${g.dot}`} />
+                    <span className="min-w-0 flex-1 truncate font-medium text-neutral-900">{row.name}</span>
+                    <span className="shrink-0 text-xs text-neutral-500">
+                      {g.key === "unsent"
+                        ? row.at
+                          ? `Não enviou · usando o de ${fmtSent(row.at)}`
+                          : "Nunca enviou · fora da ordem"
+                        : `Enviado · ${row.at ? fmtSent(row.at) : "—"}${row.awaitingApproval ? " · aguardando aprovação" : ""}`}
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-90" />
+                  </summary>
+                  <div className="border-t border-neutral-100 bg-white px-3 py-2">
+                    {row.items.length === 0 ? (
+                      <p className="text-xs text-neutral-400">Nenhum produto a enviar para esta loja nesta ordem.</p>
+                    ) : (
+                      <ul className="space-y-0.5 text-xs">
+                        {row.items.map((item) => (
+                          <li key={item.name} className="flex items-center justify-between gap-2 text-neutral-600">
+                            <span className="truncate">{item.name}</span>
+                            <span className="shrink-0 font-medium text-neutral-800">{item.quantity}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </details>
+              ))}
+            </div>
+          </div>
         );
       })}
     </div>
