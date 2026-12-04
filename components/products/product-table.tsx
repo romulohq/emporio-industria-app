@@ -13,15 +13,22 @@ export function parseCost(text: string): number | null | "invalid" {
 export function ProductTable({
   products,
   sectorsById,
-  factoryBySector,
+  factoryOptions,
+  factories,
+  savedFactories,
+  onFactoryChange,
   costs,
   savedCosts,
   onCostChange,
 }: {
   products: Product[];
   sectorsById: Record<string, Sector>;
-  /** nome da fábrica (Osório ou Rui Barbosa) de cada setor */
-  factoryBySector: Record<string, string>;
+  /** fábricas para escolher (Osório, Rui Barbosa) */
+  factoryOptions: { value: string; label: string }[];
+  /** fábrica escolhida por produto (id da unidade) e a já salva, para marcar o que foi alterado */
+  factories: Record<string, string>;
+  savedFactories: Record<string, string>;
+  onFactoryChange: (productId: string, unitId: string) => void;
   /** preço de custo digitado por produto (texto do campo) */
   costs: Record<string, string>;
   /** preço já salvo por produto, para marcar o que foi alterado */
@@ -50,6 +57,8 @@ export function ProductTable({
             const text = costs[product.id] ?? "";
             const invalid = parseCost(text) === "invalid";
             const changed = text.trim() !== (savedCosts[product.id] ?? "").trim();
+            const factory = factories[product.id] ?? "";
+            const factoryChanged = factory !== (savedFactories[product.id] ?? "");
             return (
               <tr key={product.id} className="border-t border-neutral-100">
                 <td className="px-4 py-1.5">
@@ -59,7 +68,29 @@ export function ProductTable({
                   </div>
                   {product.sku && <div className="text-xs text-neutral-500">Cód. {product.sku}</div>}
                 </td>
-                <td className="px-4 py-1.5">{factoryBySector[product.sector_id] ?? "—"}</td>
+                <td className="px-4 py-1.5">
+                  <select
+                    value={factory}
+                    onChange={(e) => onFactoryChange(product.id, e.target.value)}
+                    aria-label={`Fábrica de ${product.name}`}
+                    className={`rounded-md border px-2 py-1 text-base text-neutral-800 focus:outline-none sm:text-sm ${
+                      factoryChanged
+                        ? "border-orange-300 bg-orange-50/40 focus:border-orange-500"
+                        : "border-neutral-300 bg-white focus:border-orange-500"
+                    }`}
+                  >
+                    {factory === "" && (
+                      <option value="" disabled>
+                        —
+                      </option>
+                    )}
+                    {factoryOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </td>
                 <td className="px-4 py-1.5">{sectorsById[product.sector_id]?.name ?? "—"}</td>
                 <td className="px-4 py-1.5">{product.unit}</td>
                 <td className="px-4 py-1.5">

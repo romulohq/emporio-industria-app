@@ -32,6 +32,16 @@ export const productSchema = z.object({
       }
       return n;
     }),
+  factory_unit_id: z
+    .union([z.string(), z.null(), z.undefined()])
+    .transform((v, ctx) => {
+      if (v === null || v === undefined || v.trim() === "") return null;
+      if (!z.string().uuid().safeParse(v).success) {
+        ctx.addIssue({ code: "custom", message: "Fábrica inválida" });
+        return z.NEVER;
+      }
+      return v;
+    }),
   min_quantity: z.coerce.number().min(0, "Não pode ser negativo"),
   units_per_box: z.coerce.number().positive("Informe um valor maior que zero").default(1),
   current_quantity: z.coerce.number().min(0, "Não pode ser negativo").optional(),

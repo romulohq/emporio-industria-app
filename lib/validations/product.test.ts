@@ -8,6 +8,7 @@ const base = {
   min_quantity: "0",
   pack_quantity: "",
   production_group: "",
+  factory_unit_id: "",
 };
 
 describe("preço de custo do produto", () => {
@@ -24,5 +25,17 @@ describe("preço de custo do produto", () => {
   it("recusa valor negativo ou que não é número", () => {
     expect(productSchema.safeParse({ ...base, cost_price: "-1" }).success).toBe(false);
     expect(productSchema.safeParse({ ...base, cost_price: "abc" }).success).toBe(false);
+  });
+});
+
+describe("fábrica do produto", () => {
+  it("vazia vira nulo (vale a fábrica do setor)", () => {
+    expect(productSchema.parse({ ...base, cost_price: "", factory_unit_id: "" }).factory_unit_id).toBeNull();
+  });
+
+  it("aceita o id de uma fábrica e recusa texto solto", () => {
+    const id = "22222222-2222-4222-8222-222222222222";
+    expect(productSchema.parse({ ...base, cost_price: "", factory_unit_id: id }).factory_unit_id).toBe(id);
+    expect(productSchema.safeParse({ ...base, cost_price: "", factory_unit_id: "osorio" }).success).toBe(false);
   });
 });

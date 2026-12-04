@@ -45,6 +45,7 @@ export default async function EditarProdutoPage({
 
       <ProductForm
         sectors={(sectors ?? []) as Sector[]}
+        units={(units ?? []) as ProductionUnit[]}
         unitNames={Object.fromEntries(((units ?? []) as ProductionUnit[]).map((u) => [u.id, u.name]))}
         product={product as Product}
         action={updateProduct}

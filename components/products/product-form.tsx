@@ -6,8 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { unitOptionsFor } from "@/lib/format/units";
+import { effectiveFactoryId, factoryLabel } from "@/lib/format/factory";
 import type { FormState } from "@/app/(app)/produtos/actions";
-import type { Product, Sector } from "@/lib/types/database.types";
+import type { Product, ProductionUnit, Sector } from "@/lib/types/database.types";
 
 const initialState: FormState = undefined;
 
@@ -21,11 +22,14 @@ const KIND_OPTIONS: { value: Kind; label: string }[] = [
 
 export function ProductForm({
   sectors,
+  units = [],
   unitNames = {},
   product,
   action,
 }: {
   sectors: Sector[];
+  /** fábricas (unidades de produção) para escolher onde o produto é produzido */
+  units?: ProductionUnit[];
   /** production unit names by id, used in the warning when the sector moves to another unit */
   unitNames?: Record<string, string>;
   product?: Product;
@@ -42,6 +46,9 @@ export function ProductForm({
   const originalUnit = product ? unitOf(product.sector_id) : null;
   const newUnit = sectorId ? unitOf(sectorId) : null;
   const changesUnit = isProduct && !!product && !!sectorId && originalUnit !== newUnit;
+  // fábrica: começa na do produto (ou na do setor) e acompanha o setor escolhido enquanto não for mexida à mão
+  const [factoryId, setFactoryId] = useState(effectiveFactoryId(product?.factory_unit_id, product ? unitOf(product.sector_id) : null));
+  const [factoryTouched, setFactoryTouched] = useState(false);
   const unitMessage = changesUnit
     ? `Este setor é da unidade "${newUnit ? (unitNames[newUnit] ?? "outra unidade") : "outra unidade"}", e o produto hoje é de "${originalUnit ? (unitNames[originalUnit] ?? "outra unidade") : "outra unidade"}". Ao salvar, ele sai das listas da unidade atual (por exemplo, da contagem de congelados da Fábrica Osório).`
     : null;
@@ -95,7 +102,10 @@ export function ProductForm({
             id="sector_id"
             name="sector_id"
             value={sectorId}
-            onChange={(e) => setSectorId(e.target.value)}
+            onChange={(e) => {
+              setSectorId(e.target.value);
+              if (!factoryTouched) setFactoryId(unitOf(e.target.value) ?? "");
+            }}
             required
           >
             <option value="" disabled>
@@ -110,6 +120,31 @@ export function ProductForm({
           {unitMessage && (
             <p className="mt-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{unitMessage}</p>
           )}
+        </div>
+      )}
+
+      {isProduct && units.length > 0 && (
+        <div>
+          <Label htmlFor="factory_unit_id">Fábrica onde é produzido</Label>
+          <Select
+            id="factory_unit_id"
+            name="factory_unit_id"
+            value={factoryId}
+            onChange={(e) => {
+              setFactoryId(e.target.value);
+              setFactoryTouched(true);
+            }}
+          >
+            <option value="">Pela fábrica do setor</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {factoryLabel(u)}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-1 text-xs text-neutral-500">
+            Só informa a fábrica no cadastro: não muda o setor, então pedidos e ordens de produção continuam iguais.
+          </p>
         </div>
       )}
 

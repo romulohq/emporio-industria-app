@@ -145,6 +145,8 @@ export type Product = {
   pack_quantity: number | null;
   /** preço de custo em R$ por medida (kg, und...); null = ainda não informado */
   cost_price: number | null;
+  /** fábrica em que é produzido (Osório ou Rui Barbosa), editável à mão; não altera ordens de produção, que seguem o setor */
+  factory_unit_id: string | null;
   current_quantity: number;
   min_quantity: number;
   units_per_box: number;

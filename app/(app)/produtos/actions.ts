@@ -102,6 +102,7 @@ export async function createProduct(_prevState: FormState, formData: FormData): 
     order_unit: formData.get("order_unit") ?? undefined,
     pack_quantity: formData.get("pack_quantity"),
     cost_price: formData.get("cost_price"),
+    factory_unit_id: formData.get("factory_unit_id"),
     current_quantity: formData.get("current_quantity"),
     production_group: formData.get("production_group"),
   });
@@ -192,6 +193,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
     order_unit: formData.get("order_unit") ?? undefined,
     pack_quantity: formData.get("pack_quantity"),
     cost_price: formData.get("cost_price"),
+    factory_unit_id: formData.get("factory_unit_id"),
     production_group: formData.get("production_group"),
   });
 
@@ -242,6 +244,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
       order_unit: parsed.data.order_unit,
       pack_quantity: parsed.data.pack_quantity,
       cost_price: parsed.data.cost_price,
+      factory_unit_id: parsed.data.factory_unit_id,
       production_group: parsed.data.production_group,
     })
     .eq("id", id);
@@ -278,32 +281,34 @@ export async function toggleProductActive(id: string, active: boolean) {
   revalidatePath("/produtos");
 }
 
-const saveCostsSchema = z
+const saveListEditsSchema = z
   .array(
     z.object({
       product_id: z.string().uuid(),
-      cost_price: z.number().min(0).nullable(),
+      // só os campos presentes são alterados
+      cost_price: z.number().min(0).nullable().optional(),
+      factory_unit_id: z.string().uuid().optional(),
     })
   )
   .min(1)
   .max(500);
 
-/** Salva de uma vez os preços de custo digitados na lista de produtos (vazio = sem custo). */
-export async function saveProductCosts(input: unknown): Promise<{ error?: string; ok?: boolean }> {
+/**
+ * Salva de uma vez o que foi digitado na lista de produtos: preço de custo (vazio = sem custo) e fábrica.
+ * A fábrica é só uma informação do cadastro: não muda o setor, então pedidos e ordens de produção seguem iguais.
+ */
+export async function saveProductListEdits(input: unknown): Promise<{ error?: string; ok?: boolean }> {
   await requireUser();
-  const parsed = saveCostsSchema.safeParse(input);
+  const parsed = saveListEditsSchema.safeParse(input);
   if (!parsed.success) return { error: "Valores inválidos: o preço de custo não pode ser negativo." };
 
   const supabase = await createClient();
-  for (const row of parsed.data) {
-    const { data, error } = await supabase
-      .from("products")
-      .update({ cost_price: row.cost_price })
-      .eq("id", row.product_id)
-      .select("id");
+  for (const { product_id, ...fields } of parsed.data) {
+    if (Object.keys(fields).length === 0) continue;
+    const { data, error } = await supabase.from("products").update(fields).eq("id", product_id).select("id");
     // sem acesso ao setor, o banco não dá erro: simplesmente não altera nenhuma linha
     if (error || !data || data.length === 0) {
-      return { error: "Não foi possível salvar todos os preços. Verifique se você tem acesso ao setor do produto." };
+      return { error: "Não foi possível salvar tudo. Verifique se você tem acesso ao setor do produto." };
     }
   }
 
