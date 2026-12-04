@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { requireUser } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
@@ -9,7 +11,16 @@ import { CollaboratorSheet, type CollaboratorSheetItem } from "@/components/orde
 import { weekdayOfISODate, formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { compareSectorNames } from "@/lib/format/sectors";
-import type { Product, ProductionOrder, ProductionOrderContribution, Sector, Store } from "@/lib/types/database.types";
+import { osorioCategoryOf, osorioCategoryRank } from "@/lib/orders/romaneio-category";
+import type {
+  Product,
+  ProductionOrder,
+  ProductionOrderContribution,
+  Sector,
+  Store,
+  StoreProductMin,
+  StoreStockReport,
+} from "@/lib/types/database.types";
 
 // how each sector is called on the store's delivery sheet
 const GROUP_LABELS: Record<string, string> = { "Pão": "Pães", Confeitaria: "Confeitaria", Embalagens: "Embalagens" };
@@ -62,6 +73,37 @@ export async function RomaneioView({
     ? await supabase.from("stores").select("*").in("id", storeIds)
     : { data: [] as Store[] };
 
+  // Osório: ao lado do pedido, o estoque que a loja informou e o mínimo dela (só informação, o pedido é o que importa).
+  // Lidos com o acesso do sistema: o estoque informado e os mínimos são restritos a administradores, mas a folha é de quem separa.
+  const reportedByReport = new Map<string, number>();
+  const minByStoreProduct = new Map<string, number>();
+  if (!ctx.bySector && contributionsList.length) {
+    const admin = createAdminClient();
+    const reportIds = [...new Set(contributionsList.map((c) => c.report_id).filter((id): id is string => !!id))];
+    const chunks: string[][] = [];
+    for (let i = 0; i < reportIds.length; i += 100) chunks.push(reportIds.slice(i, i + 100));
+    const [reportChunks, mins] = await Promise.all([
+      Promise.all(
+        chunks.map((ids) => admin.from("store_stock_reports").select("id, quantity_reported").in("id", ids))
+      ),
+      fetchAll<Pick<StoreProductMin, "store_id" | "product_id" | "min_quantity">>((from, to) =>
+        admin
+          .from("store_product_mins")
+          .select("store_id, product_id, min_quantity")
+          .in("store_id", storeIds)
+          .order("store_id")
+          .order("product_id")
+          .range(from, to)
+      ),
+    ]);
+    for (const { data } of reportChunks) {
+      for (const r of (data ?? []) as Pick<StoreStockReport, "id" | "quantity_reported">[]) {
+        reportedByReport.set(r.id, Number(r.quantity_reported));
+      }
+    }
+    for (const m of mins) minByStoreProduct.set(`${m.store_id}:${m.product_id}`, Number(m.min_quantity));
+  }
+
   const productsById = Object.fromEntries(((products ?? []) as Product[]).map((p) => [p.id, p]));
   const ordersById = Object.fromEntries(ordersList.map((o) => [o.id, o]));
   const storesById = Object.fromEntries(((stores ?? []) as Store[]).map((s) => [s.id, s]));
@@ -80,9 +122,11 @@ export async function RomaneioView({
       code: product.sku,
       unit: orderUnitOf(product),
       quantity: contribution.quantity,
-      // Osório sheets are one list of products (the product lines are set up later)
-      group: ctx.bySector ? (GROUP_LABELS[sectorName] ?? sectorName) : undefined,
-      groupKey: ctx.bySector ? sectorName : undefined,
+      reported: contribution.report_id ? (reportedByReport.get(contribution.report_id) ?? null) : null,
+      min: minByStoreProduct.get(`${contribution.store_id}:${order.product_id}`) ?? null,
+      // Rui: um bloco por setor. Osório: blocos por categoria (salgados, pães, proteínas...), na ordem de osorioCategoryRank
+      group: ctx.bySector ? (GROUP_LABELS[sectorName] ?? sectorName) : osorioCategoryOf(sectorName, product.name),
+      groupKey: ctx.bySector ? sectorName : String(osorioCategoryRank(osorioCategoryOf(sectorName, product.name))),
     });
     itemsByStore.set(contribution.store_id, list);
   }
@@ -131,6 +175,7 @@ export async function RomaneioView({
           items={sheet.items}
           isFirst={index === 0}
           checkColumnLabel="Recebido ✓"
+          stockColumns={!ctx.bySector}
         />
       ))}
     </div>

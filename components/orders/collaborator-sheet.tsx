@@ -9,6 +9,9 @@ export type CollaboratorSheetItem = {
   code?: string | null;
   /** optional category; when set, items are listed under a heading per category, in the order given */
   group?: string;
+  /** estoque que a loja informou e o mínimo dela, só para consulta (aparecem quando a folha pede as colunas de estoque) */
+  reported?: number | null;
+  min?: number | null;
 };
 
 type Row = { kind: "heading"; label: string } | { kind: "item"; item: CollaboratorSheetItem };
@@ -53,24 +56,38 @@ export function CollaboratorSheet({
   items,
   isFirst,
   checkColumnLabel = "Feito ✓",
+  stockColumns = false,
 }: {
   subtitle: string;
   title: string;
   items: CollaboratorSheetItem[];
   isFirst: boolean;
   checkColumnLabel?: string;
+  /** mostra "Estoque informado" e "Mínimo" (discretos) antes da quantidade a enviar, que fica em destaque */
+  stockColumns?: boolean;
 }) {
   const rows = buildRows(items);
   const dense = rows.length > COMFORTABLE_MAX;
-  const columns = rows.length > SINGLE_COLUMN_MAX ? 2 : 1;
+  // com as colunas de estoque a folha fica larga demais para dividir em duas: segue em uma coluna, com linhas mais baixas
+  const columns = !stockColumns && rows.length > SINGLE_COLUMN_MAX ? 2 : 1;
+  const compact = stockColumns && rows.length > SINGLE_COLUMN_MAX;
   const chunks = splitRows(rows, columns);
   const showCode = items.some((i) => i.code);
-  const span = showCode ? 4 : 3;
+  const span = (showCode ? 4 : 3) + (stockColumns ? 2 : 0);
+  const quantityLabel = stockColumns ? "Pedido" : "Qtd.";
+  // colunas de consulta: letra pequena e cinza, para a quantidade a enviar ser a que chama a atenção
+  const infoHead = `w-px whitespace-nowrap border border-orange-100 text-center font-medium leading-tight text-neutral-500 ${compact ? "px-1.5 py-0.5 text-[10px] leading-[10.5px]" : dense ? "px-1.5 py-1 text-[10px]" : "px-2 py-2 text-[11px] print:py-1.5"}`;
+  const infoCell = `w-px whitespace-nowrap border border-neutral-200 text-center tabular-nums text-neutral-400 ${compact ? "px-1.5 py-px text-[10px] leading-[10.5px]" : dense ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-2 text-xs print:py-1.5"}`;
+  const showQty = (value: number | null | undefined, unit: string) => (value === null || value === undefined ? "—" : formatQuantity(value, unit));
 
-  const cell = dense ? "px-2 py-0.5 text-[11px] leading-tight" : "px-3 py-2 print:py-1.5";
+  const cell = compact
+    ? "px-2 py-px text-[10px] leading-[10.5px]"
+    : dense
+      ? "px-2 py-0.5 text-[11px] leading-tight"
+      : "px-3 py-2 print:py-1.5";
   // the code column only needs the width of the code itself
   const codeCell = cell.replace(/px-\d/, "px-1.5");
-  const headCell = dense ? "px-2 py-1 text-[11px]" : "px-3 py-2 print:py-1.5";
+  const headCell = compact ? "px-2 py-0.5 text-[10px] leading-[10.5px]" : dense ? "px-2 py-1 text-[11px]" : "px-3 py-2 print:py-1.5";
 
   return (
     <section className={isFirst ? "collaborator-sheet" : "collaborator-sheet break-before-page"}>
@@ -100,8 +117,10 @@ export function CollaboratorSheet({
                 <th className={`border border-orange-100 text-left font-semibold text-neutral-900 ${headCell}`}>
                   Produto
                 </th>
+                {stockColumns && <th className={infoHead}>Estoque informado</th>}
+                {stockColumns && <th className={infoHead}>Mínimo</th>}
                 <th className={`border border-orange-100 text-right font-semibold text-neutral-900 ${headCell}`}>
-                  Qtd.
+                  {quantityLabel}
                 </th>
                 <th
                   className={`border border-orange-100 text-center font-semibold text-neutral-900 ${headCell} ${
@@ -118,7 +137,7 @@ export function CollaboratorSheet({
                   <tr key={`h-${rowIndex}`} className="break-inside-avoid">
                     <td
                       colSpan={span}
-                      className="border border-neutral-400 bg-neutral-300 px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-neutral-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+                      className={`border border-neutral-400 bg-neutral-300 px-2 font-bold uppercase tracking-wider text-neutral-900 [-webkit-print-color-adjust:exact] [print-color-adjust:exact] ${compact ? "py-px text-[10px] leading-[10.5px]" : "py-1 text-[11px]"}`}
                     >
                       {row.label}
                     </td>
@@ -135,6 +154,8 @@ export function CollaboratorSheet({
                     <td className={`border border-neutral-200 font-medium text-neutral-900 ${cell}`}>
                       {row.item.name}
                     </td>
+                    {stockColumns && <td className={infoCell}>{showQty(row.item.reported, row.item.unit)}</td>}
+                    {stockColumns && <td className={infoCell}>{showQty(row.item.min, row.item.unit)}</td>}
                     <td
                       className={`whitespace-nowrap border border-neutral-200 text-right font-bold text-neutral-900 ${cell}`}
                     >
@@ -149,12 +170,12 @@ export function CollaboratorSheet({
         ))}
       </div>
 
-      <div className="mt-3 text-sm text-neutral-600">
+      <div className={`text-sm text-neutral-600 ${compact ? "mt-2" : "mt-3"}`}>
         <p>
           Total de itens: <span className="font-bold text-neutral-900">{items.length}</span>
         </p>
       </div>
-      <div className="mt-6 flex items-end gap-2 text-sm text-neutral-600">
+      <div className={`flex items-end gap-2 text-sm text-neutral-600 ${compact ? "mt-3" : "mt-6"}`}>
         <span>Assinatura/visto:</span>
         <span className="flex-1 border-b border-neutral-400" />
       </div>
