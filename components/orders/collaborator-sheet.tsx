@@ -72,7 +72,8 @@ export function CollaboratorSheet({
   const columns = !stockColumns && rows.length > SINGLE_COLUMN_MAX ? 2 : 1;
   const compact = stockColumns && rows.length > SINGLE_COLUMN_MAX;
   const chunks = splitRows(rows, columns);
-  const showCode = items.some((i) => i.code);
+  // Osório (colunas de estoque): a coluna de código fica sempre na folha, mesmo enquanto os códigos não foram cadastrados
+  const showCode = stockColumns || items.some((i) => i.code);
   const span = (showCode ? 4 : 3) + (stockColumns ? 2 : 0);
   const quantityLabel = stockColumns ? "Pedido" : "Qtd.";
   // colunas de consulta: letra pequena e cinza, para a quantidade a enviar ser a que chama a atenção
