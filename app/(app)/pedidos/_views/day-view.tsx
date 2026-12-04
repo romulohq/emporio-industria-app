@@ -594,24 +594,15 @@ const fmtSent = (ms: number) => {
 };
 
 const OSORIO_GROUPS = [
-  { key: "in_time", title: "Enviaram no prazo", dot: "bg-green-500", summary: "No prazo", tone: "text-green-600" },
-  { key: "after_deadline", title: "Enviaram depois do prazo", dot: "bg-orange-400", summary: "Depois do prazo", tone: "text-orange-500" },
-  { key: "unsent", title: "Sem pedido novo — a ordem usa o último pedido enviado", dot: "bg-neutral-300", summary: "Sem pedido novo", tone: "text-neutral-500" },
+  { key: "in_time", title: "Enviaram no prazo", dot: "bg-green-500" },
+  { key: "after_deadline", title: "Enviaram depois do prazo", dot: "bg-orange-400" },
+  { key: "unsent", title: "Sem pedido novo — a ordem usa o último pedido enviado", dot: "bg-neutral-300" },
 ] as const;
 
 /** Ordem da Osório: as lojas e o envio de cada uma (data e hora) vêm antes do somatório dos produtos. */
 function OsorioStoreList({ stores }: { stores: OsorioStoreRow[] }) {
   return (
     <div className="space-y-4 rounded-lg border border-neutral-200 bg-white p-4">
-      <div className="grid grid-cols-3 gap-3">
-        {OSORIO_GROUPS.map((g) => (
-          <div key={g.key} className="rounded-lg bg-neutral-50 px-3 py-2">
-            <p className="text-xs text-neutral-500">{g.summary}</p>
-            <p className={`text-2xl font-semibold ${g.tone}`}>{stores.filter((x) => x.group === g.key).length}</p>
-          </div>
-        ))}
-      </div>
-
       {OSORIO_GROUPS.map((g) => {
         const rows = stores.filter((x) => x.group === g.key);
         if (rows.length === 0) return null;
