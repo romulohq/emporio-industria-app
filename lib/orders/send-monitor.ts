@@ -20,8 +20,10 @@ export type SendMonitorEntry = {
   deadlineTime: string;
   status: SendMonitorStatus;
   submittedAt: string | null;
-  /** deadline was yesterday, not today — carried over into today's board because it's still unresolved */
+  /** deadline was before today — carried over into today's board because it's still unresolved */
   carriedOver: boolean;
+  /** only when the board keeps unsent stores until delivery (Osório): when the last order the production is using was sent */
+  usingOrderFrom: string | null;
 };
 
 /**
@@ -34,12 +36,19 @@ export type SendMonitorEntry = {
  * only through the end of today — one full day past the deadline, matching
  * the production day that follows it. After that it drops off regardless.
  */
-export async function getTodaySendMonitor(scope?: { storeIds: Set<string> }): Promise<SendMonitorEntry[]> {
-  const entries = await loadSendMonitor();
+export async function getTodaySendMonitor(
+  scope?: { storeIds: Set<string> },
+  options: { untilDelivery?: boolean } = {}
+): Promise<SendMonitorEntry[]> {
+  const entries = await loadSendMonitor(options.untilDelivery ?? false);
   return scope ? entries.filter((e) => scope.storeIds.has(e.storeId)) : entries;
 }
 
-async function loadSendMonitor(): Promise<SendMonitorEntry[]> {
+/**
+ * `untilDelivery` (Osório): a store that has not sent for a delivery stays on the board from its deadline
+ * until the day before that delivery, because the production order is running on its last (old) order.
+ */
+async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry[]> {
   const supabase = await createClient();
   const now = new Date();
   const todayISO = fortalezaDateISO();
@@ -54,7 +63,7 @@ async function loadSendMonitor(): Promise<SendMonitorEntry[]> {
       weekday: weekdayOfISODate(deliveryDate),
       sendDate: sendDeadlineDateForDelivery(deliveryDate),
     }))
-    .filter((c) => c.sendDate === todayISO || c.sendDate === yesterdayISO);
+    .filter((c) => (untilDelivery ? c.sendDate <= todayISO : c.sendDate === todayISO || c.sendDate === yesterdayISO));
 
   const { data: configs } = cohorts.length
     ? await supabase.from("store_delivery_days").select("*").in("weekday", cohorts.map((c) => c.weekday))
@@ -147,6 +156,7 @@ async function loadSendMonitor(): Promise<SendMonitorEntry[]> {
       status,
       submittedAt: submittedAtMs === null ? null : new Date(submittedAtMs).toISOString(),
       carriedOver,
+      usingOrderFrom: null,
     };
   };
 
@@ -157,13 +167,13 @@ async function loadSendMonitor(): Promise<SendMonitorEntry[]> {
     const key = `${config.store_id}:${cohort.deliveryDate}`;
     const deadline = sendDeadlineForDelivery(cohort.deliveryDate);
     const classified = classifyCycleReports(reportsByKey.get(key) ?? [], deadline.getTime(), lastDecisionByReport);
-    const carriedOver = cohort.sendDate === yesterdayISO;
+    const carriedOver = cohort.sendDate < todayISO;
 
     if (carriedOver) {
       // resolved yesterday (sent in time or approved) — nothing to carry over
       if (classified?.state === "on_time") continue;
       // one full day past the deadline (end of today) — drop it unless it still awaits approval
-      if (classified?.state !== "late" && now.getTime() > zonedInstant(todayISO, SEND_DEADLINE_TIME).getTime()) continue;
+      if (!untilDelivery && classified?.state !== "late" && now.getTime() > zonedInstant(todayISO, SEND_DEADLINE_TIME).getTime()) continue;
     }
 
     let status: SendMonitorStatus;
@@ -184,6 +194,27 @@ async function loadSendMonitor(): Promise<SendMonitorEntry[]> {
     const classified = classifyCycleReports(rows, sendDeadlineForDelivery(deliveryDate).getTime(), lastDecisionByReport);
     if (classified?.state !== "late") continue;
     entries.push(makeEntry(storeId, deliveryDate, "late", classified.sentAt, false));
+  }
+
+  // the order is running on the store's last submission: say when it was sent
+  if (untilDelivery) {
+    const unsent = [...new Set(entries.filter((e) => e.status === "overdue").map((e) => e.storeId))];
+    const lastSent = new Map<string, string>();
+    await Promise.all(
+      unsent.map(async (storeId) => {
+        const { data } = await supabase
+          .from("store_stock_reports")
+          .select("created_at")
+          .eq("store_id", storeId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (data?.created_at) lastSent.set(storeId, data.created_at as string);
+      })
+    );
+    for (const entry of entries) {
+      if (entry.status === "overdue") entry.usingOrderFrom = lastSent.get(entry.storeId) ?? null;
+    }
   }
 
   // most urgent first: overdue (not sent past the deadline), then late orders awaiting approval,

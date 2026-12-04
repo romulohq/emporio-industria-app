@@ -12,6 +12,17 @@ export type DayOrderPlan = {
   productsById: Map<string, Product>;
 };
 
+/** Stores of the Osório de Paiva routes (store -> route -> unit). */
+async function loadOsorioStoreIds(admin: ReturnType<typeof createAdminClient>): Promise<Set<string>> {
+  const { data: unit } = await admin.from("production_units").select("id").eq("slug", "osorio-de-paiva").maybeSingle();
+  if (!unit) return new Set();
+  const { data: routes } = await admin.from("delivery_routes").select("id").eq("unit_id", unit.id);
+  const routeIds = (routes ?? []).map((r) => r.id as string);
+  if (routeIds.length === 0) return new Set();
+  const { data: stores } = await admin.from("stores").select("id").in("route_id", routeIds);
+  return new Set((stores ?? []).map((s) => s.id as string));
+}
+
 /**
  * Computes what a day's auto_route orders should look like — the same
  * calculation lib/orders/generate-day-orders.ts writes to the database —
@@ -88,23 +99,35 @@ export async function computeDayOrderPlan(
   // A store with no report at all for this cycle falls back to its most recent
   // earlier submission (whole submission, any past cycle) instead of dropping
   // out of the order. Reports for later cycles are never used.
+  // Osório stores use the last order they sent, whichever delivery it was marked for (even a later one):
+  // the monitor flags them while the order is running on an old submission.
   const storesWithCycleReport = new Set([...latestReportByStoreProduct.values()].map((r) => r.store_id));
   const fallbackStoreIds = storeIds.filter((id) => !storesWithCycleReport.has(id));
   if (fallbackStoreIds.length > 0) {
-    const older = await fetchAll<StoreStockReport>((from, to) =>
-      admin
-        .from("store_stock_reports")
-        .select("*")
-        .in("store_id", fallbackStoreIds)
-        .in("product_id", productIds)
-        .or(`delivery_date.is.null,delivery_date.lt.${deliveryDateISO}`)
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(from, to)
-    );
+    const osorioStoreIds = await loadOsorioStoreIds(admin);
+    const anyDate = fallbackStoreIds.filter((id) => osorioStoreIds.has(id));
+    const earlierOnly = fallbackStoreIds.filter((id) => !osorioStoreIds.has(id));
+
+    const loadOlder = (ids: string[], onlyEarlier: boolean) =>
+      fetchAll<StoreStockReport>((from, to) => {
+        const query = admin
+          .from("store_stock_reports")
+          .select("*")
+          .in("store_id", ids)
+          .in("product_id", productIds);
+        return (onlyEarlier ? query.or(`delivery_date.is.null,delivery_date.lt.${deliveryDateISO}`) : query)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to);
+      });
+
+    const [olderRows, anyDateRows] = await Promise.all([
+      earlierOnly.length ? loadOlder(earlierOnly, true) : Promise.resolve([] as StoreStockReport[]),
+      anyDate.length ? loadOlder(anyDate, false) : Promise.resolve([] as StoreStockReport[]),
+    ]);
 
     const submissionByStore = new Map<string, string>();
-    for (const report of (older ?? []) as StoreStockReport[]) {
+    for (const report of [...olderRows, ...anyDateRows]) {
       if (excludeIds.has(report.id)) continue;
       const submissionId = submissionByStore.get(report.store_id) ?? report.submission_id;
       submissionByStore.set(report.store_id, submissionId);

@@ -38,7 +38,8 @@ const STATUS_CONFIG: Record<SendMonitorStatus, { dot: string; label: (e: Monitor
 
 export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
   const { profile } = await requireUser();
-  const entries = await getTodaySendMonitor(await loadUnitScope(await createClient(), ctx));
+  // Osório: quem não enviou continua na lista até a entrega, porque a ordem de produção segue com o último pedido dele
+  const entries = await getTodaySendMonitor(await loadUnitScope(await createClient(), ctx), { untilDelivery: !ctx.bySector });
 
   const counts = {
     on_time: entries.filter((e) => e.status === "on_time").length,
@@ -50,6 +51,13 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
   // deadline, and late sends waiting for approval. Stores still within their deadline today are left out.
   const delayed = entries.filter((e) => e.status === "overdue" || e.status === "late");
 
+  const entryLabel = (entry: (typeof entries)[number]) =>
+    !ctx.bySector && entry.status === "overdue"
+      ? entry.usingOrderFrom
+        ? `Não enviou pedido novo — a ordem de produção usa o último pedido dele, enviado em ${formatDateTime(entry.usingOrderFrom)}`
+        : "Não enviou pedido novo e nunca enviou um pedido antes — fica fora da ordem de produção"
+      : STATUS_CONFIG[entry.status].label(entry);
+
   return (
     <div className="space-y-4">
       <PageHeader title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
@@ -59,8 +67,9 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
       <div>
         <h2 className="text-lg font-bold text-neutral-900">Envios de hoje</h2>
         <p className="text-sm text-neutral-500">
-          Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ficou
-          atrasado ontem e ainda não resolveu.
+          {ctx.bySector
+            ? "Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ficou atrasado ontem e ainda não resolveu."
+            : "Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ainda não enviou o pedido de uma entrega que vem aí: a ordem de produção usa o último pedido que a loja enviou."}
         </p>
       </div>
 
@@ -96,7 +105,7 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
                     Entrega {WEEKDAY_LABELS[entry.deliveryWeekday]}, {formatBrDate(entry.deliveryDate)}
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs leading-snug text-neutral-600">{config.label(entry)}</p>
+                <p className="mt-0.5 text-xs leading-snug text-neutral-600">{entryLabel(entry)}</p>
               </div>
             );
           })}

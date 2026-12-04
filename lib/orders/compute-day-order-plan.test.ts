@@ -19,6 +19,7 @@ function query(table: string) {
       rows = rows.filter((r) => r.delivery_date === null || (r.delivery_date as string) < lt);
       return builder;
     },
+    maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
     order: (col: string, opts?: { ascending: boolean }) => (sorts.push({ col, asc: opts?.ascending ?? true }), builder),
     range: (from: number, to: number) => ((window = { from, to }), builder),
     then: (resolve: (v: { data: Row[]; error: null }) => unknown) => {
@@ -55,8 +56,21 @@ beforeEach(() => {
     { store_id: "A", weekday: "monday" },
     { store_id: "B", weekday: "monday" },
     { store_id: "C", weekday: "monday" },
+    { store_id: "O", weekday: "monday" },
   ];
-  tables.store_product_mins = ["A", "B", "C"].map((s) => ({ store_id: s, product_id: P, min_quantity: 10 }));
+  // A, B e C são lojas da Rui; O é loja da Osório
+  tables.production_units = [{ id: "u-osorio", slug: "osorio-de-paiva" }];
+  tables.delivery_routes = [
+    { id: "r-osorio", unit_id: "u-osorio" },
+    { id: "r-rui", unit_id: "u-rui" },
+  ];
+  tables.stores = [
+    { id: "A", route_id: "r-rui" },
+    { id: "B", route_id: "r-rui" },
+    { id: "C", route_id: "r-rui" },
+    { id: "O", route_id: "r-osorio" },
+  ];
+  tables.store_product_mins = ["A", "B", "C", "O"].map((s) => ({ store_id: s, product_id: P, min_quantity: 10 }));
   tables.products = [{ id: P, name: "Pudim", sector_id: "s1", unit: "un" }];
   tables.store_stock_reports = [];
   tables.late_report_decisions = [];
@@ -101,6 +115,24 @@ describe("computeDayOrderPlan fallback to the last order", () => {
     tables.store_stock_reports = [report("future", "B", 1, "2026-10-12", "2026-10-02T10:00:00Z", "sub-f")];
     const plan = await computeDayOrderPlan(MONDAY);
     expect(plan.byProduct.get(P)?.has("B") ?? false).toBe(false);
+  });
+
+  it("Osório: a loja usa o último pedido enviado, mesmo marcado para uma entrega mais à frente", async () => {
+    tables.store_stock_reports = [
+      report("old", "O", 9, "2026-09-29", "2026-09-28T10:00:00Z", "sub-old"),
+      report("future", "O", 2, "2026-10-12", "2026-10-02T10:00:00Z", "sub-f"),
+    ];
+    const plan = await computeDayOrderPlan(MONDAY);
+    expect(plan.byProduct.get(P)!.get("O")).toEqual({ quantity: 8, reportId: "future" });
+  });
+
+  it("Osório: se a loja enviou para esta entrega, vale o pedido desta entrega", async () => {
+    tables.store_stock_reports = [
+      report("cycle", "O", 4, MONDAY, "2026-10-01T10:00:00Z", "sub-c"),
+      report("future", "O", 2, "2026-10-12", "2026-10-02T10:00:00Z", "sub-f"),
+    ];
+    const plan = await computeDayOrderPlan(MONDAY);
+    expect(plan.byProduct.get(P)!.get("O")).toEqual({ quantity: 6, reportId: "cycle" });
   });
 
   it("a store that never reported contributes nothing", async () => {
