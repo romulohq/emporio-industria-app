@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stockReportRowSchema } from "@/lib/validations/stock-report";
+import { isWholeUnit, stockReportRowSchema } from "@/lib/validations/stock-report";
 import { computeCurrentCycle } from "@/lib/delivery-schedule";
 import { flagLateWithoutOrder } from "@/lib/orders/late-without-order";
 import { compareSectorNames } from "@/lib/format/sectors";
@@ -80,6 +80,24 @@ export async function submitStockReport(
     return { error: "Informe ao menos uma quantidade." };
   }
 
+  // pacote não vem em pedaços: quantidade quebrada em item de pct não é aceita (o formulário já barra, isto protege o envio)
+  const { data: sentProducts } = await admin
+    .from("products")
+    .select("id, name, unit, order_unit, sector_id")
+    .in("id", rows.map((r) => r.product_id));
+  const fractionalPacks = rows
+    .map((row) => ({ row, product: (sentProducts ?? []).find((p) => p.id === row.product_id) }))
+    .filter(
+      ({ row, product }) =>
+        product &&
+        isWholeUnit(orderUnitOf({ unit: product.unit as string, order_unit: product.order_unit as string | null })) &&
+        !Number.isInteger(row.quantity_reported)
+    )
+    .map(({ product }) => product!.name as string);
+  if (fractionalPacks.length > 0) {
+    return { error: `Pacote só pode ser número inteiro (1, 2, 3...). Corrija: ${fractionalPacks.join(", ")}.` };
+  }
+
   const { data: inserted, error } = await admin.from("store_stock_reports").insert(rows).select("id");
 
   if (error) {
@@ -91,8 +109,7 @@ export async function submitStockReport(
 
   revalidatePath(`/relatar-estoque/${token}`);
 
-  const productIds = rows.map((r) => r.product_id);
-  const { data: products } = await admin.from("products").select("id, name, unit, order_unit, sector_id").in("id", productIds);
+  const products = sentProducts;
   const sectorIds = [...new Set((products ?? []).map((p) => p.sector_id as string))];
   const { data: sectors } = await admin.from("sectors").select("id, name").in("id", sectorIds);
   const sectorNameById = new Map((sectors ?? []).map((s) => [s.id as string, s.name as string]));

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isWholeUnit } from "@/lib/validations/stock-report";
 import { StockReportActions } from "@/components/public/stock-report-actions";
 import type { SubmitState } from "@/app/relatar-estoque/[token]/actions";
 
@@ -37,13 +38,18 @@ export function StockReportForm({
             {group.sectorName}
           </div>
           <div className="divide-y divide-neutral-100">
-            {group.products.map((product) => (
+            {group.products.map((product) => {
+              // pacote só se conta inteiro: o campo não aceita vírgula nem ponto
+              const whole = isWholeUnit(product.unit);
+              return (
               <div key={product.id} className="flex items-center justify-between gap-4 px-4 py-3">
                 <span className="text-sm text-neutral-800">{product.name}</span>
                 <Input
                   type="number"
-                  step="0.001"
+                  step={whole ? 1 : 0.001}
                   min={0}
+                  inputMode={whole ? "numeric" : "decimal"}
+                  onKeyDown={whole ? (e) => { if ([",", ".", "e", "E", "-", "+"].includes(e.key)) e.preventDefault(); } : undefined}
                   name={`qty_${product.id}`}
                   placeholder={`Qtd. (${product.unit})`}
                   className="w-32"
@@ -56,7 +62,8 @@ export function StockReportForm({
                   required
                 />
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ))}
