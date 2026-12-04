@@ -208,6 +208,14 @@ export type ManualProduction = {
   updated_at: string;
 };
 
+export type StockHighlight = {
+  count_date: string;
+  product_id: string;
+  color: string;
+  updated_by: string | null;
+  updated_at: string;
+};
+
 export type ScheduleWeek = {
   week_start: string;
   notes: string;
@@ -490,6 +498,12 @@ export type Database = {
         Row: ScheduleItem;
         Insert: Partial<ScheduleItem>;
         Update: Partial<ScheduleItem>;
+        Relationships: Relationship[];
+      };
+      stock_highlights: {
+        Row: StockHighlight;
+        Insert: Partial<StockHighlight>;
+        Update: Partial<StockHighlight>;
         Relationships: Relationship[];
       };
       schedule_weeks: {

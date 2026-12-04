@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { createClient } from "@/lib/supabase/client";
+import type { StockHighlight } from "@/lib/types/database.types";
 
 /** Highlighter colours offered on the count screen. */
 export const HIGHLIGHT_COLORS = [
@@ -13,84 +15,127 @@ export const HIGHLIGHT_COLORS = [
   { value: "#fca5a5", label: "Vermelho" },
 ] as const;
 
-// v2: marks belong to one count date ("2026-10-15:<product id>" -> colour). The first version
-// kept one mark per product for every day, which is not what the count needs, so it is not read.
-const KEY = "stock-highlights-v2";
-const EMPTY: Record<string, string> = {};
+type Marks = Record<string, string>;
+const EMPTY: Marks = {};
 
-// kept in this browser so the marks survive reloads
-let cache: Record<string, string> | null = null;
+// As marcas são compartilhadas: ficam na tabela stock_highlights (uma linha por produto e por dia de
+// contagem), quem abre a tela as lê e as mudanças dos outros chegam ao vivo pelo Supabase Realtime.
+// Aqui fica uma cópia por dia, para a tela reagir na hora (a marca aparece antes de a gravação voltar).
+const byDate = new Map<string, Marks>();
 const listeners = new Set<() => void>();
 
-function read(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (parsed && typeof parsed === "object") {
-      return Object.fromEntries(
-        Object.entries(parsed as Record<string, unknown>).filter(([, v]) => typeof v === "string")
-      ) as Record<string, string>;
-    }
-  } catch {
-    // storage blocked or corrupted: start without marks
-  }
-  return {};
-}
-
-function snapshot(): Record<string, string> {
-  if (cache === null) cache = read();
-  return cache;
-}
-
-function commit(next: Record<string, string>) {
-  cache = next;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // the marks still work for this page session
-  }
+function publish(date: string, marks: Marks) {
+  byDate.set(date, marks);
   listeners.forEach((listener) => listener());
 }
 
+const marksOf = (date: string): Marks => byDate.get(date) ?? EMPTY;
+
 function subscribe(callback: () => void) {
   listeners.add(callback);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      cache = null;
-      callback();
-    }
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(callback);
-    window.removeEventListener("storage", onStorage);
   };
 }
 
-/** Marks a product, on one count date, with a colour (null removes the mark). */
-export function setHighlight(date: string, productId: string, color: string | null) {
-  const next = { ...snapshot() };
-  const key = `${date}:${productId}`;
-  if (color === null) delete next[key];
-  else next[key] = color;
-  commit(next);
+async function reload(date: string) {
+  const { data } = await createClient().from("stock_highlights").select("product_id, color").eq("count_date", date);
+  if (!data) return;
+  publish(date, Object.fromEntries((data as Pick<StockHighlight, "product_id" | "color">[]).map((r) => [r.product_id, r.color])));
 }
 
-/** Removes every mark of one count date. */
-export function clearHighlights(date: string) {
-  const prefix = `${date}:`;
-  commit(Object.fromEntries(Object.entries(snapshot()).filter(([key]) => !key.startsWith(prefix))));
-}
-
-/** The marks of one count date: product id -> colour. */
-export function useHighlights(date: string): Record<string, string> {
-  const all = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
-  return useMemo(() => {
+// Versão antiga: as marcas ficavam só no navegador de quem marcou ("data:produto" -> cor). Na primeira vez que o
+// dia é aberto, o que existir aqui sobe para o compartilhado, para ninguém perder o que já tinha marcado.
+const LEGACY_KEY = "stock-highlights-v2";
+async function adoptLegacyMarks(date: string) {
+  try {
+    const raw = window.localStorage.getItem(LEGACY_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    if (!parsed || typeof parsed !== "object") return;
     const prefix = `${date}:`;
-    return Object.fromEntries(
-      Object.entries(all)
-        .filter(([key]) => key.startsWith(prefix))
-        .map(([key, color]) => [key.slice(prefix.length), color])
-    );
-  }, [all, date]);
+    const mine = Object.entries(parsed).filter(([key, value]) => key.startsWith(prefix) && typeof value === "string");
+    if (mine.length === 0) return;
+
+    const shared = marksOf(date);
+    const rows = mine
+      .map(([key, color]) => ({ count_date: date, product_id: key.slice(prefix.length), color: color as string }))
+      .filter((row) => !(row.product_id in shared));
+    if (rows.length > 0) {
+      const { error } = await createClient().from("stock_highlights").upsert(rows, { onConflict: "count_date,product_id", ignoreDuplicates: true });
+      if (error) return; // não apaga o que está guardado se não conseguiu subir
+      publish(date, { ...marksOf(date), ...Object.fromEntries(rows.map((r) => [r.product_id, r.color])) });
+    }
+    const rest = Object.fromEntries(Object.entries(parsed).filter(([key]) => !key.startsWith(prefix)));
+    window.localStorage.setItem(LEGACY_KEY, JSON.stringify(rest));
+  } catch {
+    // armazenamento bloqueado ou corrompido: segue sem as marcas antigas
+  }
+}
+
+/** Marks a product, on one count date, with a colour (null removes the mark). Everyone sees it. */
+export function setHighlight(date: string, productId: string, color: string | null) {
+  const next = { ...marksOf(date) };
+  if (color === null) delete next[productId];
+  else next[productId] = color;
+  publish(date, next);
+
+  const supabase = createClient();
+  const write =
+    color === null
+      ? supabase.from("stock_highlights").delete().eq("count_date", date).eq("product_id", productId)
+      : supabase.from("stock_highlights").upsert({ count_date: date, product_id: productId, color }, { onConflict: "count_date,product_id" });
+  void Promise.resolve(write).then(({ error }) => {
+    if (error) void reload(date); // não gravou: volta para o que está salvo
+  });
+}
+
+/** Removes every mark of one count date, for everyone. */
+export function clearHighlights(date: string) {
+  publish(date, EMPTY);
+  void Promise.resolve(createClient().from("stock_highlights").delete().eq("count_date", date)).then(({ error }) => {
+    if (error) void reload(date);
+  });
+}
+
+/** The marks of one count date: product id -> colour. Loads them, and follows the ones other people make. */
+export function useHighlights(date: string): Marks {
+  const marks = useSyncExternalStore(subscribe, () => marksOf(date), () => EMPTY);
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`stock-highlights:${date}`)
+      .on<StockHighlight>(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "stock_highlights", filter: `count_date=eq.${date}` },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const old = payload.old as Partial<StockHighlight>;
+            if (!old.product_id) return;
+            const next = { ...marksOf(date) };
+            delete next[old.product_id];
+            publish(date, next);
+          } else {
+            publish(date, { ...marksOf(date), [payload.new.product_id]: payload.new.color });
+          }
+        }
+      )
+      .subscribe((status) => {
+        // se a conexão caiu e voltou, lê de novo para não ficar com marca velha
+        if (status === "SUBSCRIBED" && active) void reload(date);
+      });
+
+    void reload(date).then(() => {
+      if (active) void adoptLegacyMarks(date);
+    });
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [date]);
+
+  return marks;
 }
