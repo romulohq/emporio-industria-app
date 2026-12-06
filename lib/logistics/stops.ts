@@ -65,3 +65,23 @@ export function swapWithNeighbour(
     { id: other.id, position: a },
   ];
 }
+
+/** Lojas entregues (concluídas), as que ainda faltam (pendentes e a que está aberta) e as puladas. */
+export function tripCounts(stops: StopLike[]): { delivered: number; remaining: number; skipped: number; total: number } {
+  return {
+    delivered: stops.filter((s) => s.status === "done").length,
+    remaining: stops.filter((s) => s.status === "pending" || s.status === "arrived").length,
+    skipped: stops.filter((s) => s.status === "skipped").length,
+    total: stops.length,
+  };
+}
+
+/** Tempo médio, em minutos, entre chegar e concluir cada loja já concluída (null enquanto não há nenhuma medida). */
+export function averageStayMinutes(stops: { status: LogisticsStopStatus; arrived_at: string | null; done_at: string | null }[]): number | null {
+  const stays = stops
+    .filter((s) => s.status === "done" && s.arrived_at && s.done_at)
+    .map((s) => (new Date(s.done_at!).getTime() - new Date(s.arrived_at!).getTime()) / 60000)
+    .filter((minutes) => minutes >= 0);
+  if (stays.length === 0) return null;
+  return Math.round(stays.reduce((sum, minutes) => sum + minutes, 0) / stays.length);
+}

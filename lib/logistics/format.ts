@@ -10,3 +10,9 @@ export function pickDate(param: string | string[] | undefined, today: string): s
   const value = Array.isArray(param) ? param[0] : param;
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : today;
 }
+
+/** Minutos como "12 min" ou "1 h 05". */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
