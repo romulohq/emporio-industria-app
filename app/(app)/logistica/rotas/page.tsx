@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, RotateCcw, Truck, User, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, Truck, User, X } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
+import { DeleteExtraTripButton } from "@/components/logistics/delete-extra-trip-button";
 import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
-import { ensureDayTrips, loadDay, routeStores, type DayStop } from "@/lib/logistics/day";
+import { ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
 import { formatClock, pickDate } from "@/lib/logistics/format";
 import type { LogisticsStopStatus } from "@/lib/types/database.types";
-import { addStop, moveStop, removeStop, resetTrip, setStopStatus } from "../actions";
+import { addStop, createExtraTrip, moveStop, removeStop, resetTrip, setStopStatus } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
   await ensureDayTrips(admin, date);
   const { routes, trips } = await loadDay(admin, date);
   const storesByRoute = new Map(await Promise.all(routes.map(async (r) => [r.id, await routeStores(admin, r.id)] as const)));
+  const allStores = trips.some((t) => !t.trip.route_id) ? await osorioStores(admin) : [];
 
   return (
     <div className="space-y-5">
@@ -67,6 +69,22 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
         as rotas fixas do sistema não mudam.
       </p>
 
+      <form action={createExtraTrip} className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3">
+        <input type="hidden" name="trip_date" value={date} />
+        <input
+          name="name"
+          placeholder="Nome da rota extra (opcional)"
+          maxLength={60}
+          className="h-8 min-w-[14rem] flex-1 rounded-md border border-neutral-300 px-2 text-sm"
+          aria-label="Nome da rota extra"
+        />
+        <button type="submit" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#6b5be6] px-3 text-sm font-medium text-white hover:bg-[#5a4bd1]">
+          <Plus className="h-4 w-4" />
+          Adicionar rota extra
+        </button>
+        <p className="w-full text-xs text-neutral-400">Cria uma rota só para este dia, sem mexer nas rotas fixas do sistema. Depois é só adicionar as lojas.</p>
+      </form>
+
       {trips.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-neutral-300 bg-white px-6 py-10 text-center text-sm text-neutral-500">
           {date < today ? "Nenhuma rota foi montada para este dia." : "Nenhuma rota da Osório tem entrega neste dia."}
@@ -74,7 +92,8 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
       ) : (
         trips.map(({ trip, routeName, stops, driver, vehicle }) => {
           const inTrip = new Set(stops.map((s) => s.store_id).filter(Boolean));
-          const freeStores = (storesByRoute.get(trip.route_id) ?? []).filter((s) => !inTrip.has(s.id));
+          const candidates = trip.route_id ? (storesByRoute.get(trip.route_id) ?? []) : allStores;
+          const freeStores = candidates.filter((s) => !inTrip.has(s.id));
           return (
             <section key={trip.id} className="rounded-2xl border border-neutral-200 bg-white">
               <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-neutral-100 px-5 py-4">
@@ -90,13 +109,20 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
                     {vehicle ? [vehicle.name, vehicle.plate].filter(Boolean).join(" · ") : "Sem veículo"}
                   </span>
                 </Link>
-                <form action={resetTrip} className="ml-auto">
-                  <input type="hidden" name="trip_id" value={trip.id} />
-                  <button type="submit" className={smallButton} title="Volta para a ordem da rota cadastrada em Rotas">
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Restaurar rota padrão
-                  </button>
-                </form>
+                {trip.route_id ? (
+                  <form action={resetTrip} className="ml-auto">
+                    <input type="hidden" name="trip_id" value={trip.id} />
+                    <button type="submit" className={smallButton} title="Volta para a ordem da rota cadastrada em Rotas">
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Restaurar rota padrão
+                    </button>
+                  </form>
+                ) : (
+                  <div className="ml-auto flex items-center gap-2">
+                    <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">Rota extra</span>
+                    <DeleteExtraTripButton tripId={trip.id} name={routeName} />
+                  </div>
+                )}
               </header>
 
               <ol className="divide-y divide-neutral-100">

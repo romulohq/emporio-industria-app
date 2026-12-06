@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
+import { hashPassword, isValidPassword, isValidUsername, normalizeUsername, parseAppColor } from "@/lib/logistics/driver-auth";
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fixedStopsOfRoute, insertFixedStops } from "@/lib/logistics/day";
@@ -124,9 +126,30 @@ export async function resetTrip(formData: FormData) {
   const { data: trip } = await admin.from("logistics_trips").select("*").eq("id", parsed.data).maybeSingle();
   if (!trip) return;
   const t = trip as LogisticsTrip;
+  if (!t.route_id) return; // rota extra não tem rota fixa para voltar
   const fixed = await fixedStopsOfRoute(admin, t.route_id, t.trip_date);
   await admin.from("logistics_stops").delete().eq("trip_id", t.id);
   await insertFixedStops(admin, t.id, fixed);
+  done();
+}
+
+/** Cria uma rota extra para o dia (sem paradas e sem vínculo com as rotas fixas): as paradas vêm depois. */
+export async function createExtraTrip(formData: FormData) {
+  const parsed = z
+    .object({ trip_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), name: text(60) })
+    .safeParse({ trip_date: formData.get("trip_date"), name: formData.get("name") ?? "" });
+  if (!parsed.success || Number.isNaN(Date.parse(parsed.data.trip_date))) return;
+  const admin = await allowed();
+  await admin.from("logistics_trips").insert({ trip_date: parsed.data.trip_date, route_id: null, name: parsed.data.name || "Rota extra" });
+  done();
+}
+
+/** Exclui uma rota extra (as rotas fixas do dia não podem ser excluídas por aqui). */
+export async function deleteExtraTrip(formData: FormData) {
+  const parsed = id.safeParse(formData.get("trip_id"));
+  if (!parsed.success) return;
+  const admin = await allowed();
+  await admin.from("logistics_trips").delete().eq("id", parsed.data).is("route_id", null);
   done();
 }
 
@@ -146,6 +169,58 @@ export async function saveTripAssignment(formData: FormData) {
     .from("logistics_trips")
     .update({ driver_id: parsed.data.driver_id, vehicle_id: parsed.data.vehicle_id })
     .eq("id", parsed.data.trip_id);
+  done();
+}
+
+// ---------- app do motorista: acesso (usuário e senha) e cor
+
+export async function saveDriverLogin(formData: FormData) {
+  const parsed = z
+    .object({ driver_id: id, username: z.string().max(60), password: z.string().max(100) })
+    .safeParse({
+      driver_id: formData.get("driver_id"),
+      username: formData.get("username") ?? "",
+      password: formData.get("password") ?? "",
+    });
+  if (!parsed.success) return;
+  const admin = await allowed();
+  const username = normalizeUsername(parsed.data.username);
+  const { password } = parsed.data;
+
+  const { data: existing } = await admin.from("logistics_driver_logins").select("driver_id").eq("driver_id", parsed.data.driver_id).maybeSingle();
+  // sem senha nova só vale para quem já tem acesso (troca só o usuário)
+  const changesPassword = password !== "";
+  if (!isValidUsername(username) || (changesPassword ? !isValidPassword(password) : !existing)) {
+    redirect("/logistica/motoristas?aviso=dados-invalidos");
+  }
+
+  const { data: taken } = await admin.from("logistics_driver_logins").select("driver_id").eq("username", username).neq("driver_id", parsed.data.driver_id).limit(1);
+  if (taken && taken.length > 0) redirect("/logistica/motoristas?aviso=usuario-em-uso");
+
+  const values = {
+    username,
+    ...(changesPassword ? { password_hash: hashPassword(password), failed_attempts: 0, locked_until: null } : {}),
+    updated_at: new Date().toISOString(),
+  };
+  if (existing) await admin.from("logistics_driver_logins").update(values).eq("driver_id", parsed.data.driver_id);
+  else await admin.from("logistics_driver_logins").insert({ driver_id: parsed.data.driver_id, ...values, password_hash: hashPassword(password) });
+  done();
+  redirect("/logistica/motoristas?aviso=acesso-salvo");
+}
+
+export async function removeDriverLogin(formData: FormData) {
+  const parsed = id.safeParse(formData.get("driver_id"));
+  if (!parsed.success) return;
+  const admin = await allowed();
+  await admin.from("logistics_driver_logins").delete().eq("driver_id", parsed.data);
+  done();
+}
+
+export async function saveAppColor(formData: FormData) {
+  const color = parseAppColor(String(formData.get("color") ?? ""));
+  if (!color) redirect("/logistica/motoristas?aviso=cor-invalida");
+  const admin = await allowed();
+  await admin.from("logistics_settings").upsert({ key: "driver_app_color", value: color }, { onConflict: "key" });
   done();
 }
 

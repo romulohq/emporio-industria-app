@@ -224,6 +224,17 @@ export type LogisticsDriver = {
   created_at: string;
 };
 
+export type LogisticsDriverLogin = {
+  driver_id: string;
+  username: string;
+  password_hash: string;
+  failed_attempts: number;
+  locked_until: string | null;
+  updated_at: string;
+};
+
+export type LogisticsSetting = { key: string; value: string };
+
 export type LogisticsVehicle = {
   id: string;
   name: string;
@@ -235,7 +246,10 @@ export type LogisticsVehicle = {
 export type LogisticsTrip = {
   id: string;
   trip_date: string;
-  route_id: string;
+  /** Vazio = rota extra, criada na Logística e sem vínculo com as rotas fixas. */
+  route_id: string | null;
+  /** Nome da rota extra. */
+  name: string | null;
   driver_id: string | null;
   vehicle_id: string | null;
   created_at: string;
@@ -552,6 +566,18 @@ export type Database = {
         Row: LogisticsDriver;
         Insert: Partial<LogisticsDriver>;
         Update: Partial<LogisticsDriver>;
+        Relationships: Relationship[];
+      };
+      logistics_driver_logins: {
+        Row: LogisticsDriverLogin;
+        Insert: Partial<LogisticsDriverLogin>;
+        Update: Partial<LogisticsDriverLogin>;
+        Relationships: Relationship[];
+      };
+      logistics_settings: {
+        Row: LogisticsSetting;
+        Insert: Partial<LogisticsSetting>;
+        Update: Partial<LogisticsSetting>;
         Relationships: Relationship[];
       };
       logistics_vehicles: {

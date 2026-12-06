@@ -28,6 +28,14 @@ export async function routeStores(admin: Admin, routeId: string): Promise<Pick<S
   return (data ?? []) as Pick<Store, "id" | "name">[];
 }
 
+/** As lojas ativas de todas as rotas da Osório (as que uma rota extra pode visitar). */
+export async function osorioStores(admin: Admin): Promise<Pick<Store, "id" | "name">[]> {
+  const routes = await osorioRoutes(admin);
+  if (routes.length === 0) return [];
+  const { data } = await admin.from("stores").select("id, name").in("route_id", routes.map((r) => r.id)).eq("active", true).order("name");
+  return (data ?? []) as Pick<Store, "id" | "name">[];
+}
+
 /** As paradas da rota fixa de um dia da semana, na ordem de Rotas (só leitura: nada em Rotas é alterado). */
 export async function fixedStopsOfRoute(admin: Admin, routeId: string, dateISO: string): Promise<FixedStop[]> {
   const stores = await routeStores(admin, routeId);
@@ -91,8 +99,8 @@ export async function loadDay(admin: Admin, dateISO: string) {
 
   const [{ data: trips }, { data: drivers }, { data: vehicles }] = await Promise.all([
     routeIds.length
-      ? admin.from("logistics_trips").select("*").eq("trip_date", dateISO).in("route_id", routeIds)
-      : Promise.resolve({ data: [] as LogisticsTrip[] }),
+      ? admin.from("logistics_trips").select("*").eq("trip_date", dateISO).or(`route_id.in.(${routeIds.join(",")}),route_id.is.null`)
+      : admin.from("logistics_trips").select("*").eq("trip_date", dateISO).is("route_id", null),
     admin.from("logistics_drivers").select("*").order("name"),
     admin.from("logistics_vehicles").select("*").order("name"),
   ]);
@@ -118,7 +126,7 @@ export async function loadDay(admin: Admin, dateISO: string) {
   const dayTrips: DayTrip[] = tripList
     .map((trip) => ({
       trip,
-      routeName: routeName.get(trip.route_id) ?? "Rota",
+      routeName: trip.route_id ? (routeName.get(trip.route_id) ?? "Rota") : (trip.name ?? "Rota extra"),
       stops: byPosition(stopList.filter((s) => s.trip_id === trip.id)).map((s) => ({
         ...s,
         name: s.store_id ? (storeName.get(s.store_id) ?? "Loja") : (s.label ?? "Parada avulsa"),
@@ -126,7 +134,8 @@ export async function loadDay(admin: Admin, dateISO: string) {
       driver: trip.driver_id ? (driverById.get(trip.driver_id) ?? null) : null,
       vehicle: trip.vehicle_id ? (vehicleById.get(trip.vehicle_id) ?? null) : null,
     }))
-    .sort((a, b) => a.routeName.localeCompare(b.routeName));
+    // rotas fixas primeiro, depois as extras (na ordem em que foram criadas)
+    .sort((a, b) => Number(!a.trip.route_id) - Number(!b.trip.route_id) || (a.trip.route_id ? a.routeName.localeCompare(b.routeName) : a.trip.created_at.localeCompare(b.trip.created_at)));
 
   return { routes, trips: dayTrips, drivers: driverList, vehicles: vehicleList };
 }
