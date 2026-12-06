@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, Truck, User, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
 import { DeleteExtraTripButton } from "@/components/logistics/delete-extra-trip-button";
+import { TripAssignment } from "@/components/logistics/trip-assignment";
 import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
@@ -27,7 +28,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
   const date = pickDate((await searchParams).data, today);
   const admin = createAdminClient();
   await ensureDayTrips(admin, date);
-  const { routes, trips } = await loadDay(admin, date);
+  const { routes, trips, drivers, vehicles } = await loadDay(admin, date);
   const storesByRoute = new Map(await Promise.all(routes.map(async (r) => [r.id, await routeStores(admin, r.id)] as const)));
   const allStores = trips.some((t) => !t.trip.route_id) ? await osorioStores(admin) : [];
 
@@ -90,7 +91,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
           {date < today ? "Nenhuma rota foi montada para este dia." : "Nenhuma rota da Osório tem entrega neste dia."}
         </p>
       ) : (
-        trips.map(({ trip, routeName, stops, driver, vehicle }) => {
+        trips.map(({ trip, routeName, stops }) => {
           const inTrip = new Set(stops.map((s) => s.store_id).filter(Boolean));
           const candidates = trip.route_id ? (storesByRoute.get(trip.route_id) ?? []) : allStores;
           const freeStores = candidates.filter((s) => !inTrip.has(s.id));
@@ -99,16 +100,17 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
               <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-neutral-100 px-5 py-4">
                 <h2 className="text-base font-medium text-neutral-900">{routeName}</h2>
                 <span className="text-xs text-neutral-400">{stops.length} paradas</span>
-                <Link href={`/logistica/motoristas?data=${date}`} className="flex items-center gap-3 text-xs text-neutral-500 hover:text-neutral-800">
-                  <span className="flex items-center gap-1">
-                    <User className="h-3.5 w-3.5" />
-                    {driver ? driver.name : "Sem motorista"}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Truck className="h-3.5 w-3.5" />
-                    {vehicle ? [vehicle.name, vehicle.plate].filter(Boolean).join(" · ") : "Sem veículo"}
-                  </span>
-                </Link>
+                <TripAssignment
+                  tripId={trip.id}
+                  driverId={trip.driver_id}
+                  vehicleId={trip.vehicle_id}
+                  drivers={drivers
+                    .filter((d) => d.active || d.id === trip.driver_id)
+                    .map((d) => ({ id: d.id, label: d.active ? d.name : `${d.name} (inativo)` }))}
+                  vehicles={vehicles
+                    .filter((v) => v.active || v.id === trip.vehicle_id)
+                    .map((v) => ({ id: v.id, label: [v.name, v.plate].filter(Boolean).join(" · ") + (v.active ? "" : " (inativo)") }))}
+                />
                 {trip.route_id ? (
                   <form action={resetTrip} className="ml-auto">
                     <input type="hidden" name="trip_id" value={trip.id} />
