@@ -7,6 +7,7 @@ export const MENU_ITEMS = [
   { key: "pedidos-osorio", label: "Pedidos Osório", href: "/pedidos-osorio" },
   { key: "compras", label: "Compras", href: "/compras/hortifrut" },
   { key: "produtividade", label: "Produtividade", href: "/produtividade" },
+  { key: "logistica", label: "Logística", href: "/logistica" },
   { key: "historico", label: "Histórico", href: "/historico" },
 ] as const;
 

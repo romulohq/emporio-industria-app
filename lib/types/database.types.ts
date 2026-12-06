@@ -216,6 +216,48 @@ export type StockHighlight = {
   updated_at: string;
 };
 
+export type LogisticsDriver = {
+  id: string;
+  name: string;
+  phone: string | null;
+  active: boolean;
+  created_at: string;
+};
+
+export type LogisticsVehicle = {
+  id: string;
+  name: string;
+  plate: string | null;
+  active: boolean;
+  created_at: string;
+};
+
+export type LogisticsTrip = {
+  id: string;
+  trip_date: string;
+  route_id: string;
+  driver_id: string | null;
+  vehicle_id: string | null;
+  created_at: string;
+};
+
+export type LogisticsStopStatus = "pending" | "arrived" | "done" | "skipped";
+
+export type LogisticsStop = {
+  id: string;
+  trip_id: string;
+  /** vazio = parada avulsa (um serviço, outro endereço...) */
+  store_id: string | null;
+  label: string | null;
+  period: DeliveryPeriod | null;
+  position: number;
+  status: LogisticsStopStatus;
+  arrived_at: string | null;
+  done_at: string | null;
+  note: string | null;
+  created_at: string;
+};
+
 export type ScheduleWeek = {
   week_start: string;
   notes: string;
@@ -504,6 +546,30 @@ export type Database = {
         Row: StockHighlight;
         Insert: Partial<StockHighlight>;
         Update: Partial<StockHighlight>;
+        Relationships: Relationship[];
+      };
+      logistics_drivers: {
+        Row: LogisticsDriver;
+        Insert: Partial<LogisticsDriver>;
+        Update: Partial<LogisticsDriver>;
+        Relationships: Relationship[];
+      };
+      logistics_vehicles: {
+        Row: LogisticsVehicle;
+        Insert: Partial<LogisticsVehicle>;
+        Update: Partial<LogisticsVehicle>;
+        Relationships: Relationship[];
+      };
+      logistics_trips: {
+        Row: LogisticsTrip;
+        Insert: Partial<LogisticsTrip>;
+        Update: Partial<LogisticsTrip>;
+        Relationships: Relationship[];
+      };
+      logistics_stops: {
+        Row: LogisticsStop;
+        Insert: Partial<LogisticsStop>;
+        Update: Partial<LogisticsStop>;
         Relationships: Relationship[];
       };
       schedule_weeks: {

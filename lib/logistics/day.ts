@@ -1,0 +1,132 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fortalezaDateISO, weekdayOfISODate } from "@/lib/dates";
+import { byPosition, orderFixedStops, type FixedStop } from "@/lib/logistics/stops";
+import type {
+  DeliveryRoute,
+  LogisticsDriver,
+  LogisticsStop,
+  LogisticsTrip,
+  LogisticsVehicle,
+  Store,
+  StoreDeliveryDay,
+} from "@/lib/types/database.types";
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+/** A Logística só considera as rotas da Fábrica Osório de Paiva. */
+export async function osorioRoutes(admin: Admin): Promise<DeliveryRoute[]> {
+  const { data: unit } = await admin.from("production_units").select("id").eq("slug", "osorio-de-paiva").maybeSingle();
+  if (!unit) return [];
+  const { data } = await admin.from("delivery_routes").select("*").eq("unit_id", unit.id).order("name");
+  return (data ?? []) as DeliveryRoute[];
+}
+
+/** As lojas ativas de uma rota. */
+export async function routeStores(admin: Admin, routeId: string): Promise<Pick<Store, "id" | "name">[]> {
+  const { data } = await admin.from("stores").select("id, name").eq("route_id", routeId).eq("active", true).order("name");
+  return (data ?? []) as Pick<Store, "id" | "name">[];
+}
+
+/** As paradas da rota fixa de um dia da semana, na ordem de Rotas (só leitura: nada em Rotas é alterado). */
+export async function fixedStopsOfRoute(admin: Admin, routeId: string, dateISO: string): Promise<FixedStop[]> {
+  const stores = await routeStores(admin, routeId);
+  if (stores.length === 0) return [];
+  const { data: days } = await admin
+    .from("store_delivery_days")
+    .select("*")
+    .eq("weekday", weekdayOfISODate(dateISO))
+    .in("store_id", stores.map((s) => s.id));
+  const nameById = new Map(stores.map((s) => [s.id, s.name]));
+  return orderFixedStops(
+    ((days ?? []) as StoreDeliveryDay[]).map((d) => ({
+      store_id: d.store_id,
+      name: nameById.get(d.store_id) ?? "?",
+      period: d.period,
+      position: d.position,
+    }))
+  );
+}
+
+/** Grava as paradas da rota fixa numa viagem (a pré-montagem). */
+export async function insertFixedStops(admin: Admin, tripId: string, fixed: FixedStop[]) {
+  if (fixed.length === 0) return;
+  await admin.from("logistics_stops").insert(
+    fixed.map((s, index) => ({ trip_id: tripId, store_id: s.store_id, period: s.period, position: index }))
+  );
+}
+
+/**
+ * Pré-monta a rota do dia: para cada rota da Osório que tem paradas naquele dia da semana e ainda não tem viagem,
+ * cria a viagem com as paradas da rota fixa. Só de hoje em diante (dias passados mostram o que já existia).
+ * A viagem criada é uma cópia: depois disso editar a viagem não toca nas rotas fixas.
+ */
+export async function ensureDayTrips(admin: Admin, dateISO: string) {
+  if (dateISO < fortalezaDateISO()) return;
+  for (const route of await osorioRoutes(admin)) {
+    const fixed = await fixedStopsOfRoute(admin, route.id, dateISO);
+    if (fixed.length === 0) continue;
+    // duas pessoas abrindo o dia ao mesmo tempo: a restrição (data, rota) deixa só uma criar
+    const { data: created } = await admin
+      .from("logistics_trips")
+      .upsert({ trip_date: dateISO, route_id: route.id }, { onConflict: "trip_date,route_id", ignoreDuplicates: true })
+      .select("id");
+    if (created && created.length > 0) await insertFixedStops(admin, created[0].id as string, fixed);
+  }
+}
+
+export type DayStop = LogisticsStop & { name: string };
+export type DayTrip = {
+  trip: LogisticsTrip;
+  routeName: string;
+  stops: DayStop[];
+  driver: LogisticsDriver | null;
+  vehicle: LogisticsVehicle | null;
+};
+
+/** Tudo do dia: viagens com paradas, motorista e veículo, mais as listas para escolher. */
+export async function loadDay(admin: Admin, dateISO: string) {
+  const routes = await osorioRoutes(admin);
+  const routeIds = routes.map((r) => r.id);
+
+  const [{ data: trips }, { data: drivers }, { data: vehicles }] = await Promise.all([
+    routeIds.length
+      ? admin.from("logistics_trips").select("*").eq("trip_date", dateISO).in("route_id", routeIds)
+      : Promise.resolve({ data: [] as LogisticsTrip[] }),
+    admin.from("logistics_drivers").select("*").order("name"),
+    admin.from("logistics_vehicles").select("*").order("name"),
+  ]);
+  const tripList = (trips ?? []) as LogisticsTrip[];
+  const driverList = (drivers ?? []) as LogisticsDriver[];
+  const vehicleList = (vehicles ?? []) as LogisticsVehicle[];
+
+  const { data: stops } = tripList.length
+    ? await admin.from("logistics_stops").select("*").in("trip_id", tripList.map((t) => t.id))
+    : { data: [] as LogisticsStop[] };
+  const stopList = (stops ?? []) as LogisticsStop[];
+
+  const storeIds = [...new Set(stopList.map((s) => s.store_id).filter((id): id is string => !!id))];
+  const { data: stores } = storeIds.length
+    ? await admin.from("stores").select("id, name").in("id", storeIds)
+    : { data: [] as Pick<Store, "id" | "name">[] };
+  const storeName = new Map(((stores ?? []) as Pick<Store, "id" | "name">[]).map((s) => [s.id, s.name]));
+
+  const routeName = new Map(routes.map((r) => [r.id, r.name]));
+  const driverById = new Map(driverList.map((d) => [d.id, d]));
+  const vehicleById = new Map(vehicleList.map((v) => [v.id, v]));
+
+  const dayTrips: DayTrip[] = tripList
+    .map((trip) => ({
+      trip,
+      routeName: routeName.get(trip.route_id) ?? "Rota",
+      stops: byPosition(stopList.filter((s) => s.trip_id === trip.id)).map((s) => ({
+        ...s,
+        name: s.store_id ? (storeName.get(s.store_id) ?? "Loja") : (s.label ?? "Parada avulsa"),
+      })),
+      driver: trip.driver_id ? (driverById.get(trip.driver_id) ?? null) : null,
+      vehicle: trip.vehicle_id ? (vehicleById.get(trip.vehicle_id) ?? null) : null,
+    }))
+    .sort((a, b) => a.routeName.localeCompare(b.routeName));
+
+  return { routes, trips: dayTrips, drivers: driverList, vehicles: vehicleList };
+}

@@ -12,6 +12,7 @@ import {
   Building2,
   Store,
   Route,
+  Truck,
   LogOut,
 } from "lucide-react";
 import { signOut } from "@/app/(auth)/login/actions";
@@ -48,6 +49,7 @@ const NAV_ITEMS: NavItem[] = [
     children: [{ href: "/compras/hortifrut", label: "Hortifrut" }],
   },
   { key: "produtividade", href: "/produtividade", label: "Produtividade", icon: BarChart3 },
+  { key: "logistica", href: "/logistica", label: "Logística", icon: Truck },
   { key: "historico", href: "/historico", label: "Histórico", icon: History },
 ];
 
