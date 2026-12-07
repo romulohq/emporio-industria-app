@@ -288,11 +288,16 @@ export default async function DashboardPage() {
             id: "holidays",
             node: (
               <Card>
-                <CardHeader>
-                  <CardIcon tone="blue">
-                    <CalendarDays className="h-[18px] w-[18px]" strokeWidth={2.25} />
-                  </CardIcon>
-                  <CardTitle>Próximos feriados</CardTitle>
+                <CardHeader className="justify-between">
+                  <div className="flex items-center gap-3">
+                    <CardIcon tone="blue">
+                      <CalendarDays className="h-[18px] w-[18px]" strokeWidth={2.25} />
+                    </CardIcon>
+                    <CardTitle>Próximos feriados</CardTitle>
+                  </div>
+                  <Link href="/dashboard/calendario" className="text-xs font-semibold text-orange-600 hover:underline">
+                    Ver calendário
+                  </Link>
                 </CardHeader>
                 <CardContent>
                   <ul className="space-y-3">

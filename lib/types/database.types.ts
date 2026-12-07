@@ -361,6 +361,16 @@ export type UserReminder = {
   done_at: string | null;
 };
 
+export type CalendarNote = {
+  id: string;
+  start_date: string;
+  end_date: string;
+  text: string;
+  color: string;
+  created_by: string | null;
+  created_at: string;
+};
+
 export type ProductionOrder = {
   id: string;
   product_id: string;
@@ -506,6 +516,12 @@ export type Database = {
         Row: UserReminder;
         Insert: Partial<UserReminder>;
         Update: Partial<UserReminder>;
+        Relationships: Relationship[];
+      };
+      calendar_notes: {
+        Row: CalendarNote;
+        Insert: Partial<CalendarNote>;
+        Update: Partial<CalendarNote>;
         Relationships: Relationship[];
       };
       hortifruti_counts: {
