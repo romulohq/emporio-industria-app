@@ -75,7 +75,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
     <div className="space-y-6">
       <PageHeader title="Pedidos — histórico" subtitle="Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos." />
 
-      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
+      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       {dateEntries.length === 0 && (
         <p className="text-sm text-neutral-500">Nenhum pedido no histórico ainda.</p>

@@ -11,7 +11,7 @@ const TABS = [
   { path: "/dia/historico", label: "Histórico de pedidos" },
 ];
 
-export function PedidosTabs({ isAdmin = false, basePath = "/pedidos" }: { isAdmin?: boolean; basePath?: string }) {
+export function PedidosTabs({ isAdmin = false, basePath = "/pedidos", dayLabel }: { isAdmin?: boolean; basePath?: string; dayLabel?: string }) {
   const pathname = usePathname();
   const tabs = TABS.filter((tab) => !tab.adminOnly || isAdmin);
 
@@ -31,7 +31,7 @@ export function PedidosTabs({ isAdmin = false, basePath = "/pedidos" }: { isAdmi
                 : "border-transparent text-neutral-500 hover:text-neutral-800"
             )}
           >
-            {tab.label}
+            {tab.path === "/dia" && dayLabel ? dayLabel : tab.label}
           </Link>
         );
       })}

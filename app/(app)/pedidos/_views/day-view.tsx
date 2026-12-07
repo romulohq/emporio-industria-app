@@ -357,7 +357,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
         actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} /> : undefined}
       />
 
-      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
+      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       {lateStores.length > 0 && (
         <>
@@ -378,7 +378,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
       )}
 
       {renderDates.length === 0 && (
-        <p className="text-sm text-neutral-500">Nenhuma ordem automática em aberto no momento.</p>
+        <p className="text-sm text-neutral-500">{ctx.bySector ? "Nenhuma ordem automática em aberto no momento." : "Nenhum pedido a separar em aberto no momento."}</p>
       )}
 
       {renderDates.map((deliveryDate) => {
@@ -388,8 +388,9 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-bold text-neutral-900">
-                Ordem de produção — {WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate))]},{" "}
-                {formatBrDate(productionDateForDelivery(deliveryDate))}
+                {ctx.bySector
+                  ? `Ordem de produção — ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate))]}, ${formatBrDate(productionDateForDelivery(deliveryDate))}`
+                  : `Pedidos para separação - ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate))].toLowerCase()} ${formatBrDate(productionDateForDelivery(deliveryDate))}`}
               </h2>
               <p className="text-sm text-neutral-500">
                 Entrega: {WEEKDAY_LABELS[weekdayOfISODate(deliveryDate)]}, {formatBrDate(deliveryDate)}
@@ -596,7 +597,7 @@ const fmtSent = (ms: number) => {
 const OSORIO_GROUPS = [
   { key: "in_time", title: "Enviaram no prazo", dot: "bg-green-500" },
   { key: "after_deadline", title: "Enviaram depois do prazo", dot: "bg-orange-400" },
-  { key: "unsent", title: "Sem pedido novo — a ordem usa o último pedido enviado", dot: "bg-neutral-300" },
+  { key: "unsent", title: "Sem pedido novo — a separação usa o último pedido enviado", dot: "bg-neutral-300" },
 ] as const;
 
 /** Ordem da Osório: as lojas e o envio de cada uma (data e hora) vêm antes do somatório dos produtos. */
@@ -619,14 +620,14 @@ function OsorioStoreList({ stores }: { stores: OsorioStoreRow[] }) {
                       {g.key === "unsent"
                         ? row.at
                           ? `Não enviou · usando o de ${fmtSent(row.at)}`
-                          : "Nunca enviou · fora da ordem"
+                          : "Nunca enviou · fora da separação"
                         : `Enviado · ${row.at ? fmtSent(row.at) : "—"}${row.awaitingApproval ? " · aguardando aprovação" : ""}`}
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open:rotate-90" />
                   </summary>
                   <div className="border-t border-neutral-100 bg-white px-3 py-2">
                     {row.items.length === 0 ? (
-                      <p className="text-xs text-neutral-400">Nenhum produto a enviar para esta loja nesta ordem.</p>
+                      <p className="text-xs text-neutral-400">Nenhum produto a enviar para esta loja nesta separação.</p>
                     ) : (
                       <ul className="space-y-0.5 text-xs">
                         {row.items.map((item) => (

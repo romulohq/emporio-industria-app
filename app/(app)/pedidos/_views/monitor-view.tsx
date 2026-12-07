@@ -38,7 +38,7 @@ const STATUS_CONFIG: Record<SendMonitorStatus, { dot: string; label: (e: Monitor
 
 export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
   const { profile } = await requireUser();
-  // Osório: quem não enviou continua na lista até a entrega, porque a ordem de produção segue com o último pedido dele
+  // Osório: quem não enviou continua na lista até a entrega, porque os pedidos a separar seguem com o último pedido dele
   const entries = await getTodaySendMonitor(await loadUnitScope(await createClient(), ctx), { untilDelivery: !ctx.bySector });
 
   const counts = {
@@ -54,22 +54,22 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
   const entryLabel = (entry: (typeof entries)[number]) =>
     !ctx.bySector && entry.status === "overdue"
       ? entry.usingOrderFrom
-        ? `Não enviou pedido novo — a ordem de produção usa o último pedido dele, enviado em ${formatDateTime(entry.usingOrderFrom)}`
-        : "Não enviou pedido novo e nunca enviou um pedido antes — fica fora da ordem de produção"
+        ? `Não enviou pedido novo — os pedidos a separar usam o último pedido dele, enviado em ${formatDateTime(entry.usingOrderFrom)}`
+        : "Não enviou pedido novo e nunca enviou um pedido antes — fica fora dos pedidos a separar"
       : STATUS_CONFIG[entry.status].label(entry);
 
   return (
     <div className="space-y-4">
       <PageHeader title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
 
-      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} />
+      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       <div>
         <h2 className="text-lg font-bold text-neutral-900">Envios de hoje</h2>
         <p className="text-sm text-neutral-500">
           {ctx.bySector
             ? "Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ficou atrasado ontem e ainda não resolveu."
-            : "Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ainda não enviou o pedido de uma entrega que vem aí: a ordem de produção usa o último pedido que a loja enviou."}
+            : "Lojas cujo prazo de envio de estoque é hoje, para alguma entrega futura — mais quem ainda não enviou o pedido de uma entrega que vem aí: os pedidos a separar usam o último pedido que a loja enviou."}
         </p>
       </div>
 

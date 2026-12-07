@@ -106,7 +106,7 @@ export async function ResponsesView({
         }
       />
 
-      <PedidosTabs isAdmin basePath={ctx.basePath} />
+      <PedidosTabs isAdmin basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       <div className="max-w-xs">
         <StoreFilter stores={stores} value={storeFilter ?? ""} basePath={ctx.basePath} />
