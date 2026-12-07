@@ -11,10 +11,10 @@ const TONES = {
     circle: "",
   },
   green: {
-    gradient: "linear-gradient(100deg, #9ad66a 0%, #8fce5f 55%, #7dbd4f 100%)",
-    shadow: "shadow-[0_12px_28px_-10px_rgba(125,189,79,0.55)]",
-    // o verde é claro: uma sombra leve no texto mantém o branco legível
-    text: "[text-shadow:0_1px_2px_rgba(0,0,0,0.22)]",
+    // o mesmo verde do Monitor da Logística (#0a8f4e)
+    gradient: "linear-gradient(100deg, #0c9754 0%, #0a8f4e 60%, #098a4b 100%)",
+    shadow: "shadow-[0_12px_28px_-10px_rgba(10,143,78,0.55)]",
+    text: "",
     // cinza esverdeado que combina com o verde (no lugar do laranja)
     line: "bg-[#c4c7b6]",
     lineSize: "h-1",

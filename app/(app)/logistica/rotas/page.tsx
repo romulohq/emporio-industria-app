@@ -101,6 +101,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
                 <h2 className="text-base font-medium text-neutral-900">{routeName}</h2>
                 <span className="text-xs text-neutral-400">{stops.length} paradas</span>
                 <TripAssignment
+                  key={`${trip.id}:${trip.driver_id}:${trip.vehicle_id}`}
                   tripId={trip.id}
                   driverId={trip.driver_id}
                   vehicleId={trip.vehicle_id}
