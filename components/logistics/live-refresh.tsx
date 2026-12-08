@@ -4,7 +4,14 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-/** Atualiza a tela quando alguém muda uma viagem ou uma parada (Supabase Realtime), sem precisar recarregar. */
+/** De quanto em quanto tempo a tela busca os dados de novo, mesmo que o canal ao vivo não avise. */
+const POLL_SECONDS = 10;
+
+/**
+ * Mantém a tela em dia sem precisar recarregar: atualiza na hora quando alguém muda uma viagem ou uma parada
+ * (Supabase Realtime) e, por garantia, busca de novo a cada poucos segundos enquanto a aba está à vista e
+ * quando a pessoa volta para ela. Assim o check-in do motorista aparece mesmo que o canal ao vivo falhe.
+ */
 export function LiveRefresh({ positions = false }: { positions?: boolean }) {
   const router = useRouter();
 
@@ -23,8 +30,19 @@ export function LiveRefresh({ positions = false }: { positions?: boolean }) {
     // o Monitor também acompanha a localização que o celular do motorista manda
     if (positions) channel = channel.on("postgres_changes", { event: "INSERT", schema: "public", table: "logistics_trip_positions" }, refresh);
     channel.subscribe();
+
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, POLL_SECONDS * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     return () => {
       if (timer) clearTimeout(timer);
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };
   }, [router, positions]);

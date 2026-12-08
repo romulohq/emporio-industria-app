@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AutoRefresh } from "@/components/motorista/auto-refresh";
 import { LoginForm } from "@/components/motorista/login-form";
 import { LocatedButton } from "@/components/motorista/located-button";
+import { LocationGate } from "@/components/motorista/location-gate";
 import { LocationTracker } from "@/components/motorista/location-tracker";
 import { fortalezaDateISO, formatBrDate } from "@/lib/dates";
 import { ensureDayTrips, loadDay, type DayStop, type DayTrip } from "@/lib/logistics/day";
@@ -22,15 +23,15 @@ export default async function MotoristaPage() {
 
   if (!driver) {
     return (
-      <main className="flex min-h-dvh flex-col justify-center px-6 py-10">
-        <div className="mb-8 text-center">
-          <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: color }}>
-            <Truck className="h-8 w-8" />
+      <main className="flex min-h-dvh flex-col justify-center px-6 pb-12 pt-[max(2.5rem,env(safe-area-inset-top))]">
+        <div className="mb-10 text-center">
+          <span className="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-[1.75rem] text-white shadow-lg" style={{ backgroundColor: color }}>
+            <Truck className="h-12 w-12" />
           </span>
-          <h1 className="text-2xl font-bold" style={{ color: INK }}>
-            Fabri Motorista
+          <h1 className="text-3xl font-extrabold leading-tight" style={{ color: INK }}>
+            Motorista Fábrica App
           </h1>
-          <p className="mt-1 text-sm text-neutral-500">Entre para ver a rota de hoje.</p>
+          <p className="mt-2 text-base text-neutral-500">Entre para ver a rota de hoje.</p>
         </div>
         <LoginForm color={color} />
       </main>
@@ -84,7 +85,7 @@ function Header({
 }) {
   const percent = progress && progress.total > 0 ? Math.round((progress.resolved / progress.total) * 100) : 0;
   return (
-    <header className="px-5 pb-5 pt-6 text-white" style={{ backgroundColor: color }}>
+    <header className="px-5 pb-5 pt-[max(1.5rem,env(safe-area-inset-top))] text-white" style={{ backgroundColor: color }}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm text-white/75">{greeting}</p>
         <form action={logoutDriver}>
@@ -126,6 +127,7 @@ function TripView({ trip, color, greeting, today }: { trip: DayTrip; color: stri
       <Header color={color} greeting={greeting} title={routeName} subtitle={subtitle} progress={progress} />
 
       <div className="px-4">
+        {state.kind !== "finished" && state.kind !== "empty" && <LocationGate started={started} color={color} />}
         {current ? (
           <CurrentStop
             tripId={trip.trip.id}

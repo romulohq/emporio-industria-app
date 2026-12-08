@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, MapPinOff } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { sendPosition } from "@/app/motorista/actions";
 
@@ -62,15 +62,7 @@ export function LocationTracker({ tripId }: { tripId: string }) {
       </p>
     );
   }
-  if (status === "denied" || status === "unsupported") {
-    return (
-      <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-        <MapPinOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        {status === "denied"
-          ? "A localização está bloqueada. Libere a localização deste site nas configurações do navegador para a logística acompanhar a rota."
-          : "Este celular não consegue enviar a localização."}
-      </p>
-    );
-  }
+  // bloqueada ou sem suporte: quem explica e deixa liberar é o aviso "Permitir localização" no alto da tela
+  if (status === "denied" || status === "unsupported") return null;
   return <p className="mt-3 rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-500">Procurando o sinal de GPS…</p>;
 }

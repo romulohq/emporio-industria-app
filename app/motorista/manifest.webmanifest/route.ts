@@ -6,7 +6,7 @@ export async function GET() {
   const color = await appColor();
   return Response.json(
     {
-      name: "Fabri Motorista",
+      name: "Motorista Fábrica App",
       short_name: "Motorista",
       description: "Rota do dia e entregas dos motoristas",
       start_url: "/motorista",
