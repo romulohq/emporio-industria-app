@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, MapPin, Plus, RotateCcw, X } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
 import { DeleteExtraTripButton } from "@/components/logistics/delete-extra-trip-button";
@@ -8,6 +8,7 @@ import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
 import { formatClock, pickDate } from "@/lib/logistics/format";
+import { mapsUrl } from "@/lib/logistics/geo";
 import type { LogisticsStopStatus } from "@/lib/types/database.types";
 import { addStop, createExtraTrip, moveStop, removeStop, resetTrip, setStopStatus } from "../actions";
 
@@ -188,6 +189,19 @@ function StopRow({ stop, index, first, last }: { stop: DayStop; index: number; f
         {status.text}
         {when}
       </span>
+
+      {stop.arrived_lat != null && stop.arrived_lng != null && (
+        <a
+          href={mapsUrl(stop.arrived_lat, stop.arrived_lng)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+          title="Onde o motorista estava no check-in"
+        >
+          <MapPin className="h-3.5 w-3.5" />
+          Check-in no mapa
+        </a>
+      )}
 
       <div className="flex items-center gap-1">
         {stop.status === "pending" && (

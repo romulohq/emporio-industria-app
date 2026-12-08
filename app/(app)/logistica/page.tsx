@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MapPin } from "lucide-react";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
 import {
   DriverAvatar,
@@ -13,6 +14,8 @@ import {
   type DayTrip,
 } from "@/lib/logistics/day";
 import { formatClock, formatMinutes } from "@/lib/logistics/format";
+import { agoLabel, mapsUrl, osmEmbedUrl } from "@/lib/logistics/geo";
+import type { LogisticsTripPosition } from "@/lib/types/database.types";
 import {
   averageStayMinutes,
   tripCounts,
@@ -27,12 +30,33 @@ const percentOf = (part: number, total: number) =>
 
 type Period = "morning" | "afternoon";
 
+/** O instante da renderização (a tela é montada no servidor a cada atualização). */
+function currentMillis(): number {
+  return Date.now();
+}
+
 /** Monitor no estilo da apuração de votos: o andamento da rota da manhã (verde), os motoristas e, se houver, a rota da tarde (vermelho). */
 export default async function MonitorPage() {
   const admin = createAdminClient();
   const today = fortalezaDateISO();
   await ensureDayTrips(admin, today);
   const { trips, drivers } = await loadDay(admin, today);
+
+  // a última posição que o celular de cada motorista enviou
+  const lastPosition = new Map<string, LogisticsTripPosition>();
+  await Promise.all(
+    trips.map(async ({ trip }) => {
+      const { data } = await admin
+        .from("logistics_trip_positions")
+        .select("*")
+        .eq("trip_id", trip.id)
+        .order("recorded_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (data) lastPosition.set(trip.id, data as LogisticsTripPosition);
+    }),
+  );
+  const nowMs = currentMillis();
 
   // o visual do boneco é fixo por motorista: a ordem em que foram cadastrados
   const lookOf = new Map(
@@ -68,7 +92,7 @@ export default async function MonitorPage() {
 
   return (
     <div className="space-y-4">
-      <LiveRefresh />
+      <LiveRefresh positions />
 
       {trips.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-neutral-300 bg-white px-6 py-10 text-center text-sm text-neutral-500">
@@ -91,6 +115,10 @@ export default async function MonitorPage() {
                     data={t}
                     stops={t.morning}
                     lookOf={lookOf}
+                    position={lastPosition.get(t.trip.id) ?? null}
+                    nowMs={nowMs}
+                    showStart
+                    showLocation
                   />
                 ))}
               </div>
@@ -112,6 +140,10 @@ export default async function MonitorPage() {
                     data={t}
                     stops={t.afternoon}
                     lookOf={lookOf}
+                    position={lastPosition.get(t.trip.id) ?? null}
+                    nowMs={nowMs}
+                    showStart={false}
+                    showLocation={t.morning.length === 0}
                   />
                 ))}
               </div>
@@ -181,10 +213,20 @@ function TripCard({
   data,
   stops,
   lookOf,
+  position,
+  nowMs,
+  showStart,
+  showLocation,
 }: {
   data: DayTrip;
   stops: DayStop[];
   lookOf: Map<string, number>;
+  position: LogisticsTripPosition | null;
+  nowMs: number;
+  /** mostra "saiu às ..." quando o motorista deu a partida (só no primeiro bloco do motorista) */
+  showStart: boolean;
+  /** mostra a localização do celular (uma vez por motorista) */
+  showLocation: boolean;
 }) {
   const { routeName, driver, vehicle } = data;
   const state = tripState(stops);
@@ -195,8 +237,15 @@ function TripCard({
   const look = driver ? (lookOf.get(driver.id) ?? 0) : null;
   const accent = driverAccent(look);
 
-  const badge =
-    state.kind === "at_store"
+  // deu a partida no app mas ainda não marcou nenhuma loja
+  const left =
+    showStart && state.kind === "not_started" && data.trip.started_at
+      ? data.trip.started_at
+      : null;
+
+  const badge = left
+    ? { label: "A caminho", className: "bg-amber-100 text-amber-800" }
+    : state.kind === "at_store"
       ? { label: "Na loja", className: "bg-emerald-100 text-emerald-800" }
       : state.kind === "on_the_way"
         ? { label: "A caminho", className: "bg-amber-100 text-amber-800" }
@@ -223,7 +272,12 @@ function TripCard({
       : state.kind === "on_the_way"
         ? { main: state.next.name, note: "a caminho" }
         : state.kind === "not_started"
-          ? { main: state.next.name, note: "primeira parada, ainda não saiu" }
+          ? {
+              main: state.next.name,
+              note: left
+                ? `saiu às ${formatClock(left)}`
+                : "primeira parada, ainda não saiu",
+            }
           : state.kind === "finished"
             ? { main: "Rota concluída", note: lastDoneNote(stops) }
             : { main: "Sem paradas", note: "" };
@@ -304,7 +358,73 @@ function TripCard({
           small
         />
       </dl>
+
+      {showLocation && data.trip.started_at && (
+        <LocationRow position={position} nowMs={nowMs} />
+      )}
     </section>
+  );
+}
+
+/** Onde o motorista está, pela última posição do celular, com o mapa para abrir. */
+function LocationRow({
+  position,
+  nowMs,
+}: {
+  position: LogisticsTripPosition | null;
+  nowMs: number;
+}) {
+  if (!position) {
+    return (
+      <p className="flex items-center gap-1.5 border-t border-neutral-200 px-5 py-2.5 text-xs text-neutral-400">
+        <MapPin className="h-3.5 w-3.5" /> Sem localização ainda. O celular do
+        motorista não enviou nenhuma posição.
+      </p>
+    );
+  }
+  const minutes = Math.max(
+    0,
+    Math.round((nowMs - new Date(position.recorded_at).getTime()) / 60000),
+  );
+  const stale = minutes >= 10;
+  return (
+    <details className="group border-t border-neutral-200">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-xs [&::-webkit-details-marker]:hidden">
+        <span
+          className={`flex items-center gap-1.5 font-semibold ${stale ? "text-amber-700" : "text-emerald-700"}`}
+        >
+          <MapPin className="h-3.5 w-3.5" />
+          {stale ? "Sem sinal" : "Localização"} · {agoLabel(minutes)}
+        </span>
+        {position.accuracy != null && (
+          <span className="text-neutral-400">
+            precisão de {Math.round(position.accuracy)} m
+          </span>
+        )}
+        <span className="ml-auto font-medium text-neutral-500 group-open:hidden">
+          Ver mapa
+        </span>
+        <span className="ml-auto hidden font-medium text-neutral-500 group-open:inline">
+          Fechar mapa
+        </span>
+      </summary>
+      <div className="space-y-2 px-5 pb-4">
+        <iframe
+          title="Localização do motorista"
+          src={osmEmbedUrl(position.lat, position.lng)}
+          className="h-64 w-full rounded-xl border border-neutral-200"
+          loading="lazy"
+        />
+        <a
+          href={mapsUrl(position.lat, position.lng)}
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs font-medium text-emerald-700 hover:underline"
+        >
+          Abrir no Google Maps
+        </a>
+      </div>
+    </details>
   );
 }
 

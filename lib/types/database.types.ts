@@ -252,7 +252,19 @@ export type LogisticsTrip = {
   name: string | null;
   driver_id: string | null;
   vehicle_id: string | null;
+  /** Quando o motorista deu a partida no app (vazio = ainda não saiu). */
+  started_at: string | null;
   created_at: string;
+};
+
+export type LogisticsTripPosition = {
+  id: number;
+  trip_id: string;
+  lat: number;
+  lng: number;
+  /** precisão do GPS, em metros */
+  accuracy: number | null;
+  recorded_at: string;
 };
 
 export type LogisticsStopStatus = "pending" | "arrived" | "done" | "skipped";
@@ -268,6 +280,12 @@ export type LogisticsStop = {
   status: LogisticsStopStatus;
   arrived_at: string | null;
   done_at: string | null;
+  /** onde o motorista estava no check-in e na saída (se o celular deixou) */
+  arrived_lat: number | null;
+  arrived_lng: number | null;
+  arrived_accuracy: number | null;
+  done_lat: number | null;
+  done_lng: number | null;
   note: string | null;
   created_at: string;
 };
@@ -606,6 +624,12 @@ export type Database = {
         Row: LogisticsTrip;
         Insert: Partial<LogisticsTrip>;
         Update: Partial<LogisticsTrip>;
+        Relationships: Relationship[];
+      };
+      logistics_trip_positions: {
+        Row: LogisticsTripPosition;
+        Insert: Partial<LogisticsTripPosition>;
+        Update: Partial<LogisticsTripPosition>;
         Relationships: Relationship[];
       };
       logistics_stops: {

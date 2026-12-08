@@ -112,6 +112,10 @@ export async function setStopStatus(formData: FormData) {
       status,
       arrived_at: status === "arrived" ? now : status === "done" ? (current.arrived_at ?? now) : status === "pending" ? null : current.arrived_at,
       done_at: status === "done" ? now : null,
+      // marcado à mão na Logística: o local gravado pelo celular não vale mais para o novo estado
+      ...(status === "pending" || status === "arrived" ? { arrived_lat: null, arrived_lng: null, arrived_accuracy: null } : {}),
+      done_lat: null,
+      done_lng: null,
     })
     .eq("id", stop_id);
   done();

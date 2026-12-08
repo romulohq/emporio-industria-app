@@ -2,13 +2,14 @@ import { Check, LogOut, Truck } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AutoRefresh } from "@/components/motorista/auto-refresh";
 import { LoginForm } from "@/components/motorista/login-form";
-import { BigButton } from "@/components/motorista/submit-button";
+import { LocatedButton } from "@/components/motorista/located-button";
+import { LocationTracker } from "@/components/motorista/location-tracker";
 import { fortalezaDateISO, formatBrDate } from "@/lib/dates";
 import { ensureDayTrips, loadDay, type DayStop, type DayTrip } from "@/lib/logistics/day";
 import { formatClock, formatMinutes } from "@/lib/logistics/format";
 import { tripProgress, tripState } from "@/lib/logistics/stops";
 import { appColor, currentDriver } from "@/lib/logistics/driver-session";
-import { checkIn, confirmDelivery, logoutDriver } from "./actions";
+import { logoutDriver } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -116,6 +117,9 @@ function TripView({ trip, color, greeting, today }: { trip: DayTrip; color: stri
   const subtitle = [formatBrDate(today), vehicle?.name, vehicle?.plate].filter(Boolean).join(" · ");
   const current = state.kind === "at_store" ? state.stop : state.kind === "on_the_way" || state.kind === "not_started" ? state.next : null;
   const position = current ? stops.findIndex((s) => s.id === current.id) + 1 : 0;
+  // a viagem começou quando o motorista deu a partida (ou, em viagens antigas, quando já marcou alguma parada)
+  const started = !!trip.trip.started_at || stops.some((s) => s.status !== "pending");
+  const tracking = started && state.kind !== "finished" && state.kind !== "empty";
 
   return (
     <section className="mb-6">
@@ -123,7 +127,14 @@ function TripView({ trip, color, greeting, today }: { trip: DayTrip; color: stri
 
       <div className="px-4">
         {current ? (
-          <CurrentStop stop={current} position={position} arrived={state.kind === "at_store"} color={color} />
+          <CurrentStop
+            tripId={trip.trip.id}
+            stop={current}
+            position={position}
+            arrived={state.kind === "at_store"}
+            started={started}
+            color={color}
+          />
         ) : (
           <div className="mt-5 rounded-2xl border-2 border-emerald-500 bg-white px-5 py-6 text-center">
             <span className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
@@ -136,6 +147,8 @@ function TripView({ trip, color, greeting, today }: { trip: DayTrip; color: stri
           </div>
         )}
 
+        {tracking && <LocationTracker tripId={trip.trip.id} />}
+
         <h2 className="mb-2 mt-6 text-sm font-bold text-neutral-600">Lojas da rota</h2>
         <ul className="space-y-2">
           {stops.map((stop, index) => (
@@ -147,7 +160,21 @@ function TripView({ trip, color, greeting, today }: { trip: DayTrip; color: stri
   );
 }
 
-function CurrentStop({ stop, position, arrived, color }: { stop: DayStop; position: number; arrived: boolean; color: string }) {
+function CurrentStop({
+  tripId,
+  stop,
+  position,
+  arrived,
+  started,
+  color,
+}: {
+  tripId: string;
+  stop: DayStop;
+  position: number;
+  arrived: boolean;
+  started: boolean;
+  color: string;
+}) {
   const minutes = arrived && stop.arrived_at ? minutesSince(stop.arrived_at) : null;
   return (
     <div className="mt-5 rounded-2xl border-2 bg-white p-4" style={{ borderColor: ORANGE }}>
@@ -168,21 +195,28 @@ function CurrentStop({ stop, position, arrived, color }: { stop: DayStop; positi
 
       <div className="mt-4">
         {arrived ? (
-          <form action={confirmDelivery}>
-            <input type="hidden" name="stop_id" value={stop.id} />
-            <BigButton className="uppercase" style={{ backgroundColor: ORANGE, color: INK }}>
+          <>
+            <LocatedButton kind="confirm" stopId={stop.id} className="uppercase" style={{ backgroundColor: ORANGE, color: INK }}>
               Confirmar entrega
-            </BigButton>
+            </LocatedButton>
             <p className="mt-2 text-center text-xs text-neutral-400">Toque ao sair da loja.</p>
-          </form>
+          </>
+        ) : !started ? (
+          <>
+            <LocatedButton kind="start" tripId={tripId} className="uppercase text-white" style={{ backgroundColor: color }}>
+              Iniciar viagem
+            </LocatedButton>
+            <p className="mt-2 text-center text-xs text-neutral-400">
+              Toque ao sair para a rota. O app passa a enviar a sua localização enquanto estiver aberto.
+            </p>
+          </>
         ) : (
-          <form action={checkIn}>
-            <input type="hidden" name="stop_id" value={stop.id} />
-            <BigButton className="text-white" style={{ backgroundColor: color }}>
+          <>
+            <LocatedButton kind="checkin" stopId={stop.id} className="text-white" style={{ backgroundColor: color }}>
               Fazer check-in
-            </BigButton>
+            </LocatedButton>
             <p className="mt-2 text-center text-xs text-neutral-400">Toque ao chegar na loja.</p>
-          </form>
+          </>
         )}
       </div>
     </div>
