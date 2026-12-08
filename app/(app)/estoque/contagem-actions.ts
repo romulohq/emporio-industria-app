@@ -107,14 +107,29 @@ export async function updateProductLimits(input: unknown): Promise<{ error?: str
   if (!parsed.success) return { error: "Valores inválidos: o mínimo não pode ser negativo e a quantidade por caixa precisa ser maior que zero." };
 
   const supabase = await createClient();
-  for (const row of parsed.data) {
-    const { error } = await supabase
-      .from("products")
-      .update({ min_quantity: row.min_quantity, units_per_box: row.units_per_box })
-      .eq("id", row.product_id);
-    if (error) return { error: "Não foi possível salvar todas as alterações. Verifique se você tem acesso ao setor." };
+  // Um produto por vez levava ~1,5 s cada: com dezenas de mudanças a tela ficava parada por mais de um minuto (e as
+  // ações do servidor entram em fila, então nada mais respondia). Em grupos em paralelo leva poucos segundos.
+  let failed = 0;
+  const CHUNK = 12;
+  for (let i = 0; i < parsed.data.length; i += CHUNK) {
+    const results = await Promise.all(
+      parsed.data.slice(i, i + CHUNK).map((row) =>
+        supabase
+          .from("products")
+          .update({ min_quantity: row.min_quantity, units_per_box: row.units_per_box })
+          .eq("id", row.product_id)
+          .select("id")
+      )
+    );
+    // sem acesso ao setor o banco não dá erro: simplesmente não altera nenhuma linha
+    for (const { data, error } of results) if (error || !data || data.length === 0) failed += 1;
   }
 
   for (const path of ["/estoque", "/estoque/mes", "/estoque/saldo", "/estoque/folha", "/produtos"]) revalidatePath(path);
+  if (failed > 0) {
+    return {
+      error: `${failed} produto(s) não foram salvos (verifique se você tem acesso ao setor deles); os demais foram salvos.`,
+    };
+  }
   return { ok: true };
 }

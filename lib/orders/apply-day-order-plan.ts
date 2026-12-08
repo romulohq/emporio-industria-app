@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { DayOrderPlan } from "@/lib/orders/compute-day-order-plan";
+import { productsToReconcile } from "@/lib/orders/reconcile-products";
 import type { ProductionOrderContribution } from "@/lib/types/database.types";
 
 /**
@@ -18,12 +19,25 @@ export async function applyDayOrderPlan(
   const { byProduct, productsById } = plan;
   let productsUpdated = 0;
 
-  for (const productId of new Set([...byProduct.keys()])) {
+  // Produtos que já têm pedido aberto entram na revisão mesmo sem falta no plano novo: se a loja mandou um relato
+  // novo com estoque acima do mínimo, o pedido antigo precisa ser cancelado ou reduzido, não ficar com o relato velho.
+  const { data: openOrders } = await admin
+    .from("production_orders")
+    .select("product_id, sector_id")
+    .eq("delivery_date", deliveryDateISO)
+    .eq("source", "auto_route")
+    .in("status", ["pending", "in_progress"]);
+  const openSectorByProduct = new Map((openOrders ?? []).map((o) => [o.product_id as string, o.sector_id as string]));
+
+  for (const productId of productsToReconcile(byProduct.keys(), openSectorByProduct.keys())) {
     const product = productsById.get(productId);
-    if (!product) continue;
-    if (options.sectorId && product.sector_id !== options.sectorId) continue;
+    const sectorId = product?.sector_id ?? openSectorByProduct.get(productId);
+    if (!sectorId) continue;
+    if (options.sectorId && sectorId !== options.sectorId) continue;
 
     const fresh = byProduct.get(productId) ?? new Map<string, { quantity: number; reportId: string }>();
+    // sem falta no plano e sem pedido aberto: nada a fazer
+    if (fresh.size === 0 && !openSectorByProduct.has(productId)) continue;
 
     const { data: existingOrder } = await admin
       .from("production_orders")
@@ -69,7 +83,7 @@ export async function applyDayOrderPlan(
         .from("production_orders")
         .insert({
           product_id: productId,
-          sector_id: product.sector_id,
+          sector_id: sectorId,
           delivery_date: deliveryDateISO,
           source: "auto_route",
           status: "pending",
@@ -95,7 +109,7 @@ export async function applyDayOrderPlan(
         {
           order_id: orderId,
           store_id: storeId,
-          sector_id: product.sector_id,
+          sector_id: sectorId,
           quantity: contribution.quantity,
           report_id: contribution.reportId,
           locked: false,
