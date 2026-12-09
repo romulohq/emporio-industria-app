@@ -46,7 +46,10 @@ const NAV_ITEMS: NavItem[] = [
     label: "Compras",
     icon: ShoppingCart,
     basePath: "/compras",
-    children: [{ href: "/compras/hortifrut", label: "Hortifrut" }],
+    children: [
+      { href: "/compras/hortifrut", label: "Hortifrut" },
+      { href: "/compras/materias-primas", label: "Matérias-primas" },
+    ],
   },
   { key: "produtividade", href: "/produtividade", label: "Produtividade", icon: BarChart3 },
   { key: "logistica", href: "/logistica", label: "Logística", icon: Truck },

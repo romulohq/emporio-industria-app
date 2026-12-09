@@ -346,6 +346,26 @@ export type HortifrutiCount = {
   updated_at: string;
 };
 
+export type StockMaterial = {
+  id: string;
+  name: string;
+  group_name: string;
+  unit: string;
+  min_quantity: number;
+  position: number;
+  active: boolean;
+  raw_material_id: string | null;
+  created_at: string;
+};
+
+export type StockMaterialCount = {
+  count_date: string;
+  material_id: string;
+  quantity: number;
+  counted_by: string | null;
+  updated_at: string;
+};
+
 export type RawMaterial = {
   id: string;
   name: string;
@@ -552,6 +572,18 @@ export type Database = {
         Row: { key: string; value: string; updated_at: string };
         Insert: { key: string; value: string; updated_at?: string };
         Update: { key?: string; value?: string; updated_at?: string };
+        Relationships: Relationship[];
+      };
+      stock_materials: {
+        Row: StockMaterial;
+        Insert: Partial<StockMaterial>;
+        Update: Partial<StockMaterial>;
+        Relationships: Relationship[];
+      };
+      stock_material_counts: {
+        Row: StockMaterialCount;
+        Insert: Partial<StockMaterialCount>;
+        Update: Partial<StockMaterialCount>;
         Relationships: Relationship[];
       };
       raw_materials: {
