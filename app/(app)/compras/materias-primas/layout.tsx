@@ -4,7 +4,7 @@ export default function MateriasPrimasLayout({ children }: { children: React.Rea
   return (
     <div className="space-y-4">
       <PageHeader
-        tone="green"
+        tone="orange"
         title="Matérias-primas"
         subtitle="Compras — contagem do estoque de matérias-primas, câmaras, descartáveis e limpeza da fábrica. Informe a quantidade contada; o nível de abastecimento do mínimo é calculado na hora."
       />

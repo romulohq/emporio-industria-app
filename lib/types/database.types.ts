@@ -154,6 +154,8 @@ export type Product = {
   responsible_id: string | null;
   is_low_stock: boolean;
   active: boolean;
+  /** fora da contagem de congelados do Estoque (continua cadastrado, com histórico e pedidos) */
+  hide_from_stock_count: boolean;
   converted_to: "subproduct" | "raw_material" | null;
   converted_id: string | null;
   created_by: string | null;

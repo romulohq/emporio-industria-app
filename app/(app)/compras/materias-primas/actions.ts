@@ -1,8 +1,9 @@
 "use server";
 
+import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/get-session";
+import { requireAdmin, requireUser } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 
 export type MaterialsResult = { error?: string; saved?: number };
@@ -73,4 +74,16 @@ export async function updateMaterialLimits(input: unknown): Promise<MaterialsRes
   revalidatePath("/compras/materias-primas");
   if (failed > 0) return { error: `${failed} item(ns) não foram salvos (verifique se você tem acesso ao menu Compras); os demais foram salvos.` };
   return { saved: parsed.data.length };
+}
+
+/** Código novo para o link público de contagem; o link antigo deixa de funcionar. */
+export async function rotateMaterialsToken(): Promise<MaterialsResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("app_settings")
+    .upsert({ key: "materials_count_token", value: randomBytes(18).toString("base64url"), updated_at: new Date().toISOString() });
+  if (error) return { error: "Não foi possível gerar o link." };
+  revalidatePath("/compras/materias-primas");
+  return {};
 }

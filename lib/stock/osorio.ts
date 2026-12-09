@@ -4,7 +4,7 @@ import type { Product, Sector } from "@/lib/types/database.types";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Sectors and active products of the Fábrica Osório de Paiva — the only unit the stock control covers. */
+/** Sectors and active products (not hidden from the count) of the Fábrica Osório de Paiva — the only unit the stock control covers. */
 export async function getOsorioCatalog(supabase: Supabase): Promise<{ sectors: Sector[]; products: Product[] }> {
   const { data: unit } = await supabase.from("production_units").select("id").eq("slug", "osorio-de-paiva").single();
   if (!unit) return { sectors: [], products: [] };
@@ -18,6 +18,7 @@ export async function getOsorioCatalog(supabase: Supabase): Promise<{ sectors: S
     .select("*")
     .in("sector_id", sectorList.map((s) => s.id))
     .eq("active", true)
+    .eq("hide_from_stock_count", false)
     .order("name");
   return { sectors: sectorList, products: (products ?? []) as Product[] };
 }

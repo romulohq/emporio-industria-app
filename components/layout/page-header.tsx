@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Cores do cartão: roxo (padrão, o tom do Painel), verde (hortifrut) ou grafite (Logística). */
+/** Cores do cartão: roxo (padrão, o tom do Painel), verde (hortifrut), laranja (matérias-primas) ou grafite (Logística). */
 const TONES = {
   purple: {
     gradient: "linear-gradient(100deg, #7c7df3 0%, #7461f4 62%, #7a60f5 100%)",
@@ -17,6 +17,15 @@ const TONES = {
     text: "",
     // cinza esverdeado que combina com o verde (no lugar do laranja)
     line: "bg-[#c4c7b6]",
+    lineSize: "h-1",
+    circle: "",
+  },
+  // laranja (o laranja da divisória das outras telas) com divisória azul (Matérias-primas)
+  orange: {
+    gradient: "linear-gradient(100deg, #fa7a1f 0%, #f97316 60%, #f26e12 100%)",
+    shadow: "shadow-[0_12px_28px_-10px_rgba(249,115,22,0.55)]",
+    text: "",
+    line: "bg-[#2563eb]",
     lineSize: "h-1",
     circle: "",
   },
