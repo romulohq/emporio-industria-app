@@ -368,6 +368,18 @@ export type StockMaterialCount = {
   updated_at: string;
 };
 
+export type Supplier = {
+  id: string;
+  name: string;
+  contact: string | null;
+  phone: string | null;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+};
+
+export type StockMaterialSupplier = { material_id: string; supplier_id: string };
+
 export type RawMaterial = {
   id: string;
   name: string;
@@ -586,6 +598,18 @@ export type Database = {
         Row: StockMaterialCount;
         Insert: Partial<StockMaterialCount>;
         Update: Partial<StockMaterialCount>;
+        Relationships: Relationship[];
+      };
+      suppliers: {
+        Row: Supplier;
+        Insert: Partial<Supplier>;
+        Update: Partial<Supplier>;
+        Relationships: Relationship[];
+      };
+      stock_material_suppliers: {
+        Row: StockMaterialSupplier;
+        Insert: Partial<StockMaterialSupplier>;
+        Update: Partial<StockMaterialSupplier>;
         Relationships: Relationship[];
       };
       raw_materials: {
