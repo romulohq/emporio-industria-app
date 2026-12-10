@@ -20,12 +20,12 @@ const TONES = {
     lineSize: "h-1",
     circle: "",
   },
-  // laranja (o laranja da divisória das outras telas) com divisória azul (Matérias-primas)
+  // laranja (o laranja da divisória das outras telas) com divisória roxa clara, da cor da logo (Matérias-primas)
   orange: {
     gradient: "linear-gradient(100deg, #fa7a1f 0%, #f97316 60%, #f26e12 100%)",
     shadow: "shadow-[0_12px_28px_-10px_rgba(249,115,22,0.55)]",
     text: "",
-    line: "bg-[#2563eb]",
+    line: "bg-[#8b7cf0]",
     lineSize: "h-1",
     circle: "",
   },
