@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveStoreProductMins } from "@/app/(app)/admin/lojas/actions";
-import { orderUnitOf } from "@/lib/orders/units";
+import { orderUnitOf, OSORIO_ORDERS } from "@/lib/orders/units";
 import type { Product, Sector, Store, StoreProductMin } from "@/lib/types/database.types";
 
 export default async function EstoqueMinimoPage({
@@ -25,7 +25,7 @@ export default async function EstoqueMinimoPage({
     .maybeSingle();
   const { data: unit } = await supabase
     .from("production_units")
-    .select("id, name")
+    .select("id, name, slug")
     .eq("id", (route as { unit_id: string } | null)?.unit_id ?? "")
     .maybeSingle();
   const unitName = unit?.name ?? "da unidade";
@@ -44,6 +44,10 @@ export default async function EstoqueMinimoPage({
       : Promise.resolve({ data: [] as Product[] }),
     supabase.from("store_product_mins").select("*").eq("store_id", id),
   ]);
+
+  // Osório: a loja só pergunta os produtos marcados em "Mostrar no link de envio"; no Rui a tela segue como era
+  const canHide = unit?.slug === OSORIO_ORDERS.unitSlug;
+  const shownIds = new Set(((mins ?? []) as StoreProductMin[]).map((m) => m.product_id));
 
   const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
   const minsByProduct = Object.fromEntries(
@@ -65,11 +69,13 @@ export default async function EstoqueMinimoPage({
         </h1>
         <p className="text-sm text-neutral-500">
           Definido só pelo admin. A loja não vê esses valores no formulário de relato.
+          {canHide && " Desmarque “Mostrar no link de envio” para ocultar um produto do formulário desta loja."}
         </p>
       </div>
 
       <form action={saveStoreProductMins} className="space-y-6">
         <input type="hidden" name="store_id" value={id} />
+        {canHide && <input type="hidden" name="manage_visibility" value="1" />}
 
         {[...grouped.entries()].map(([sectorId, items]) => (
           <div key={sectorId} className="rounded-lg border border-neutral-200 bg-white">
@@ -83,14 +89,27 @@ export default async function EstoqueMinimoPage({
                     {product.name}
                     <span className="ml-1.5 text-xs text-neutral-400">({orderUnitOf(product)})</span>
                   </span>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    min={0}
-                    name={`min_${product.id}`}
-                    defaultValue={minsByProduct[product.id] ?? 0}
-                    className="w-28"
-                  />
+                  <div className="flex items-center gap-4">
+                    {canHide && (
+                      <label className="flex items-center gap-1.5 text-xs text-neutral-500">
+                        <input
+                          type="checkbox"
+                          name={`show_${product.id}`}
+                          defaultChecked={shownIds.has(product.id)}
+                          className="h-4 w-4 accent-orange-600"
+                        />
+                        Mostrar no link de envio
+                      </label>
+                    )}
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min={0}
+                      name={`min_${product.id}`}
+                      defaultValue={minsByProduct[product.id] ?? 0}
+                      className="w-28"
+                    />
+                  </div>
                 </div>
               ))}
             </div>

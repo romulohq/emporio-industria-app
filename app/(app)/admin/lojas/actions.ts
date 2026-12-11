@@ -9,6 +9,7 @@ import { createStoreSchema, updateStoreSchema } from "@/lib/validations/store";
 import { storeProductMinRowSchema } from "@/lib/validations/store-product-min";
 import { storeWeekdaysSchema } from "@/lib/validations/delivery-schedule";
 import { relinkStoreReports } from "@/lib/orders/relink-store-reports";
+import { seedOsorioStoreProducts } from "@/lib/orders/seed-osorio-store-products";
 
 export type FormState = { error?: string } | undefined;
 
@@ -25,11 +26,14 @@ export async function createStore(_prevState: FormState, formData: FormData): Pr
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("stores").insert(parsed.data);
+  const { data: created, error } = await supabase.from("stores").insert(parsed.data).select("id").single();
 
-  if (error) {
+  if (error || !created) {
     return { error: "Não foi possível criar a loja." };
   }
+
+  // loja do Osório já nasce com os produtos das outras lojas da unidade (o admin depois ajusta mínimos e oculta itens)
+  await seedOsorioStoreProducts(created.id as string, parsed.data.route_id);
 
   revalidatePath("/admin/lojas");
   redirect("/admin/lojas");
@@ -139,6 +143,27 @@ export async function saveStoreProductMins(formData: FormData) {
   if (rows.length === 0) return;
 
   const supabase = await createClient();
+
+  // Osório: cada produto tem a caixa "Mostrar no link de envio"; o que ficar desmarcado sai do formulário da loja
+  // (sem linha de mínimo o produto não é pedido à loja nem entra nos pedidos automáticos dela)
+  if (formData.get("manage_visibility") === "1") {
+    const hidden = rows.filter((r) => formData.get(`show_${r.product_id}`) !== "on").map((r) => r.product_id);
+    const visible = rows.filter((r) => formData.get(`show_${r.product_id}`) === "on");
+    if (hidden.length > 0) {
+      await supabase.from("store_product_mins").delete().eq("store_id", storeId).in("product_id", hidden);
+    }
+    if (visible.length > 0) {
+      await supabase
+        .from("store_product_mins")
+        .upsert(
+          visible.map((r) => ({ store_id: storeId, product_id: r.product_id, min_quantity: r.min_quantity })),
+          { onConflict: "store_id,product_id" }
+        );
+    }
+    revalidatePath(`/admin/lojas/${storeId}/estoque-minimo`);
+    return;
+  }
+
   await supabase
     .from("store_product_mins")
     .upsert(
