@@ -9,7 +9,6 @@ import { coverageOf } from "@/lib/stock/coverage";
 import { displayName, groupMaterials, parseQuantity, type MaterialRow } from "@/lib/compras/stock-materials";
 
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
-const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 type Limit = { min: number; unit: string };
@@ -256,14 +255,13 @@ export function MaterialsCountForm({ date, rows }: { date: string; rows: Materia
               <th className="px-3 py-2 text-right">Mínimo</th>
               <th className="px-3 py-2">Medida</th>
               <th className="px-3 py-2">Contagem</th>
-              <th className="px-3 py-2">Última</th>
               <th className="w-[26%] min-w-52 px-4 py-2">Abastecimento</th>
             </tr>
           </thead>
           <tbody>
             {needle && groups.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-sm text-neutral-500">
+                <td colSpan={5} className="px-4 py-6 text-center text-sm text-neutral-500">
                   Nenhum item encontrado para &ldquo;{query.trim()}&rdquo;.
                 </td>
               </tr>
@@ -322,7 +320,7 @@ function GroupRows({
   return (
     <>
       <tr className="bg-neutral-50/70">
-        <td colSpan={6} className="p-0">
+        <td colSpan={5} className="p-0">
           <button
             type="button"
             onClick={onToggle}
@@ -387,9 +385,6 @@ function GroupRows({
                   aria-label={`Contagem de ${displayName(row.name)}`}
                   className="w-24 rounded-md border border-neutral-300 px-2 py-1 text-right text-base tabular-nums focus:border-orange-500 focus:outline-none sm:text-sm"
                 />
-              </td>
-              <td className="px-3 py-1.5 text-xs text-neutral-400">
-                {row.lastDate ? `${fmt(row.lastQuantity ?? 0)} ${unit} em ${brDate(row.lastDate)}` : "—"}
               </td>
               <td className="px-4 py-1.5">
                 {cov ? <CoverageBar ratio={cov.ratio} level={cov.level} /> : <span className="text-neutral-300">—</span>}
