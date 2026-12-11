@@ -1,11 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { StockReportForm, type ReportProduct } from "@/components/public/stock-report-form";
 import { submitStockReport } from "./actions";
-import { computeCurrentCycle } from "@/lib/delivery-schedule";
+import { computeCurrentCycle, isCycleLate } from "@/lib/delivery-schedule";
 import { formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { compareSectorNames } from "@/lib/format/sectors";
-import { orderUnitOf } from "@/lib/orders/units";
+import { orderUnitOf, OSORIO_ORDERS } from "@/lib/orders/units";
 import type { StoreDeliveryDay } from "@/lib/types/database.types";
 
 export default async function RelatarEstoquePage({
@@ -18,7 +18,7 @@ export default async function RelatarEstoquePage({
 
   const { data: store } = await admin
     .from("stores")
-    .select("id, name, active")
+    .select("id, name, active, route_id")
     .eq("access_token", token)
     .single();
 
@@ -42,6 +42,14 @@ export default async function RelatarEstoquePage({
     .eq("store_id", store.id);
 
   const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday));
+
+  // Osório: prazo vencido só vira um aviso para quem envia; o formulário continua liberado (o atraso fica registrado para o administrador)
+  const { data: osorioUnit } = await admin.from("production_units").select("id").eq("slug", OSORIO_ORDERS.unitSlug).maybeSingle();
+  const { data: osorioRoutes } = osorioUnit
+    ? await admin.from("delivery_routes").select("id").eq("unit_id", osorioUnit.id)
+    : { data: [] as { id: string }[] };
+  const isOsorioStore = !!store.route_id && (osorioRoutes ?? []).some((r) => r.id === store.route_id);
+  const sendingLate = isOsorioStore && cycle !== null && isCycleLate(cycle);
 
   const { data: mins } = await admin
     .from("store_product_mins")
@@ -101,6 +109,13 @@ export default async function RelatarEstoquePage({
               </span>
               .
             </p>
+          </div>
+        )}
+
+        {sendingLate && groups.length > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">O prazo de envio desta entrega já passou.</p>
+            <p>Você pode enviar normalmente: o pedido será registrado como enviado com atraso.</p>
           </div>
         )}
 

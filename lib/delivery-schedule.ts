@@ -68,6 +68,11 @@ export function nextDeliveryDate(todayISO: string, weekday: Weekday): string {
   return addDaysISO(todayISO, diff);
 }
 
+/** True when the cycle's send deadline has already passed (a report sent now is late, but still accepted). */
+export function isCycleLate(cycle: { deadline: Date }, now: Date = new Date()): boolean {
+  return now.getTime() > cycle.deadline.getTime();
+}
+
 export type CurrentCycle = {
   deliveryDate: string;
   deliveryWeekday: Weekday;

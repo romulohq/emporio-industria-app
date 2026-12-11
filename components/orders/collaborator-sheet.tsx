@@ -57,8 +57,11 @@ export function CollaboratorSheet({
   isFirst,
   checkColumnLabel = "Feito ✓",
   stockColumns = false,
+  stockSentNote,
 }: {
   subtitle: string;
+  /** Osório: quando a loja enviou a contagem de estoque que gerou esta ordem; vai logo abaixo do subtítulo */
+  stockSentNote?: string;
   title: string;
   items: CollaboratorSheetItem[];
   isFirst: boolean;
@@ -100,6 +103,7 @@ export function CollaboratorSheet({
           <span className="text-sm font-extrabold text-neutral-900">Empório do Pão — Ordem de Produção</span>
         </div>
         <p className="mt-1 text-sm text-neutral-600">{subtitle}</p>
+        {stockSentNote && <p className="text-sm font-medium text-neutral-700">{stockSentNote}</p>}
         <p className="mt-2 text-xl font-black uppercase tracking-wide text-neutral-900">{title}</p>
       </div>
 

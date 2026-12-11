@@ -25,7 +25,15 @@ import type {
 // how each sector is called on the store's delivery sheet
 const GROUP_LABELS: Record<string, string> = { "Pão": "Pães", Confeitaria: "Confeitaria", Embalagens: "Embalagens" };
 
-type Sheet = { key: string; title: string; items: CollaboratorSheetItem[] };
+type Sheet = { key: string; title: string; stockSentAt: string | null; items: CollaboratorSheetItem[] };
+
+/** "08/12/2026 às 15:30", no horário de Fortaleza */
+function formatSentAt(iso: string): string {
+  const d = new Date(iso);
+  const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+  const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" }).format(d);
+  return `${date} às ${time}`;
+}
 
 export async function RomaneioView({
   ctx,
@@ -76,6 +84,7 @@ export async function RomaneioView({
   // Osório: ao lado do pedido, o estoque que a loja informou e o mínimo dela (só informação, o pedido é o que importa).
   // Lidos com o acesso do sistema: o estoque informado e os mínimos são restritos a administradores, mas a folha é de quem separa.
   const reportedByReport = new Map<string, number>();
+  const sentAtByReport = new Map<string, string>();
   const minByStoreProduct = new Map<string, number>();
   if (!ctx.bySector && contributionsList.length) {
     const admin = createAdminClient();
@@ -84,7 +93,7 @@ export async function RomaneioView({
     for (let i = 0; i < reportIds.length; i += 100) chunks.push(reportIds.slice(i, i + 100));
     const [reportChunks, mins] = await Promise.all([
       Promise.all(
-        chunks.map((ids) => admin.from("store_stock_reports").select("id, quantity_reported").in("id", ids))
+        chunks.map((ids) => admin.from("store_stock_reports").select("id, quantity_reported, created_at").in("id", ids))
       ),
       fetchAll<Pick<StoreProductMin, "store_id" | "product_id" | "min_quantity">>((from, to) =>
         admin
@@ -97,8 +106,9 @@ export async function RomaneioView({
       ),
     ]);
     for (const { data } of reportChunks) {
-      for (const r of (data ?? []) as Pick<StoreStockReport, "id" | "quantity_reported">[]) {
+      for (const r of (data ?? []) as Pick<StoreStockReport, "id" | "quantity_reported" | "created_at">[]) {
         reportedByReport.set(r.id, Number(r.quantity_reported));
+        sentAtByReport.set(r.id, r.created_at);
       }
     }
     for (const m of mins) minByStoreProduct.set(`${m.store_id}:${m.product_id}`, Number(m.min_quantity));
@@ -137,10 +147,20 @@ export async function RomaneioView({
       (a, b) => compareSectorNames(a.groupKey ?? "", b.groupKey ?? "") || a.name.localeCompare(b.name)
     );
 
+  // Osório: quando a loja enviou a contagem que gerou esta ordem (o relato mais recente entre os que entraram nos pedidos dela)
+  const sentAtByStore = new Map<string, string>();
+  for (const c of contributionsList) {
+    const sentAt = c.report_id ? sentAtByReport.get(c.report_id) : undefined;
+    if (!sentAt) continue;
+    const current = sentAtByStore.get(c.store_id);
+    if (!current || new Date(sentAt) > new Date(current)) sentAtByStore.set(c.store_id, sentAt);
+  }
+
   const sheets: Sheet[] = storeIds
     .map((storeId) => ({
       key: storeId,
       title: storesById[storeId]?.name ?? "—",
+      stockSentAt: sentAtByStore.get(storeId) ?? null,
       items: sortByName(itemsByStore.get(storeId) ?? []),
     }))
     .sort((a, b) => a.title.localeCompare(b.title));
@@ -171,6 +191,7 @@ export async function RomaneioView({
         <CollaboratorSheet
           key={sheet.key}
           subtitle={subtitle}
+          stockSentNote={sheet.stockSentAt ? `Estoque da loja enviado em ${formatSentAt(sheet.stockSentAt)}` : undefined}
           title={sheet.title}
           items={sheet.items}
           isFirst={index === 0}
