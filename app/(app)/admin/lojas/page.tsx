@@ -120,7 +120,11 @@ export default async function LojasPage({ searchParams }: { searchParams: Promis
           <tbody>
             {shown.map((store) => (
               <tr key={store.id} className="border-t border-neutral-100">
-                <td className="px-4 py-2 font-medium text-neutral-900">{store.name}</td>
+                <td className="px-4 py-2 font-medium text-neutral-900">
+                  <Link href={`/admin/lojas/${store.id}`} className="hover:text-orange-700 hover:underline" title="Abrir a loja: dados, estoque mínimo e prazos">
+                    {store.name}
+                  </Link>
+                </td>
                 <td className="px-4 py-2 text-neutral-600">
                   {FRONTS.find((f) => f.ctx.unitSlug === unitSlugOf(store))?.label ?? "—"}
                 </td>

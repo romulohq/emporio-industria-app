@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireAreaAccess } from "@/lib/auth/get-session";
 import { StoreDeliverySchedule } from "@/components/admin/store-delivery-schedule";
@@ -25,10 +24,7 @@ export default async function LojaPrazosPage({ params }: { params: Promise<{ id:
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/admin/lojas" className="text-sm font-medium text-orange-700 hover:text-orange-800">
-          ← Lojas
-        </Link>
-        <h1 className="mt-1 text-xl font-semibold text-neutral-900">
+        <h1 className="text-xl font-semibold text-neutral-900">
           Dias de entrega e prazos — {(store as Store).name}
         </h1>
       </div>
