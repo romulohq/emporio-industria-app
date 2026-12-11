@@ -85,6 +85,7 @@ export type StoreDeliveryDay = {
   weekday: Weekday;
   period: DeliveryPeriod;
   position: number;
+  cook_chill: boolean;
 };
 
 export type OrderRegeneration = {

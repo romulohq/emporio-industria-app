@@ -15,6 +15,8 @@ export const scheduleEntrySchema = z.object({
   weekday: weekdaySchema,
   period: z.enum(["morning", "afternoon"]),
   position: z.number().int().min(0),
+  /** dia em que a loja recebe o Cook & Chill (proteínas) */
+  cook_chill: z.boolean().default(false),
 });
 
 export const scheduleSchema = z.array(scheduleEntrySchema);

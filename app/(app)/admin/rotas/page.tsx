@@ -6,6 +6,8 @@ import { WeeklyScheduleEditor } from "@/components/admin/weekly-schedule-editor"
 import { saveUnitSchedule } from "./actions";
 import { BRANDS, parseBrand } from "@/lib/stores/brand";
 import Link from "next/link";
+import Image from "next/image";
+import { formatBrDate, fortalezaDateISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type {
   DeliveryRoute,
@@ -76,9 +78,18 @@ export default async function RotasPage({
       )}
 
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-neutral-900">
+        {/* cabeçalho da folha impressa: marca Fabri, o que é a folha e de qual rota */}
+        <header className="mb-4 hidden items-center justify-between pb-3 print:flex" style={{ borderBottom: "0.5mm solid #6b5be6" }}>
+          <Image src="/fabri-logo.png" alt="Fabri — sistema de gestão" width={1060} height={236} className="h-[9mm] w-auto" />
+          <div className="text-right">
+            <h1 className="text-[5mm] font-semibold leading-tight text-neutral-900">Rotas de entrega</h1>
+            <p className="text-[3.2mm] text-[#6b7390]">
+              {[activeUnit?.name, activeBrand ? BRANDS.find((b) => b.key === activeBrand)?.label : null].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+        </header>
+        <h2 className="mb-2 text-sm font-semibold text-neutral-900 print:hidden">
           Dias de entrega
-          {activeUnit && <span className="hidden print:inline"> — {activeUnit.name}</span>}
           {activeBrand && <span className="font-normal text-neutral-500"> — {BRANDS.find((b) => b.key === activeBrand)?.label}</span>}
         </h2>
         {unitStores.length === 0 ? (
@@ -99,6 +110,10 @@ export default async function RotasPage({
           />
         )}
       </div>
+
+      <p className="hidden text-center text-[2.8mm] text-[#6b7390] print:block">
+        Fabri · Sistema de gestão · Emitido em {formatBrDate(fortalezaDateISO())}/{fortalezaDateISO().slice(0, 4)}
+      </p>
 
       <details className="rounded-lg border border-neutral-200 bg-white print:hidden">
         <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-neutral-700">

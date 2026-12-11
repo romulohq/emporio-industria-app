@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ArrowDown, MoreVertical, Printer, X } from "lucide-react";
+import { ArrowUp, ArrowDown, CookingPot, MoreVertical, Printer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { WEEKDAY_ORDER, WEEKDAY_LABELS, PERIOD_LABELS, PERIOD_ORDER } from "@/lib/format/labels";
@@ -53,7 +53,11 @@ export function WeeklyScheduleEditor({
 }) {
   const router = useRouter();
   const [week, setWeek] = useState<WeekSchedule>(() => buildWeek(initialEntries));
-  const [initialWeekJson] = useState(() => JSON.stringify(buildWeek(initialEntries)));
+  // Cook & Chill: dias (por loja) em que a loja recebe as proteínas do Cook & Chill
+  const [cookChill, setCookChill] = useState<Set<string>>(
+    () => new Set(initialEntries.filter((e) => e.cook_chill).map((e) => `${e.weekday}:${e.store_id}`))
+  );
+  const [initialWeekJson] = useState(() => JSON.stringify([buildWeek(initialEntries), [...cookChill].sort()]));
 
   const storeName = useMemo(() => {
     const map = new Map(stores.map((s) => [s.id, s.name]));
@@ -110,6 +114,15 @@ export function WeeklyScheduleEditor({
     });
   }
 
+  function toggleCookChill(day: Weekday, storeId: string) {
+    setCookChill((prev) => {
+      const next = new Set(prev);
+      const key = `${day}:${storeId}`;
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
   function addToDay(day: Weekday, storeId: string) {
     if (!storeId) return;
     setWeek((prev) => ({
@@ -123,14 +136,17 @@ export function WeeklyScheduleEditor({
     for (const day of WEEKDAY_ORDER) {
       for (const period of PERIOD_ORDER) {
         week[day][period].forEach((storeId, position) => {
-          entries.push({ store_id: storeId, weekday: day, period, position });
+          entries.push({ store_id: storeId, weekday: day, period, position, cook_chill: cookChill.has(`${day}:${storeId}`) });
         });
       }
     }
     return JSON.stringify(entries);
-  }, [week]);
+  }, [week, cookChill]);
 
-  const isDirty = useMemo(() => JSON.stringify(week) !== initialWeekJson, [week, initialWeekJson]);
+  const isDirty = useMemo(
+    () => JSON.stringify([week, [...cookChill].sort()]) !== initialWeekJson,
+    [week, cookChill, initialWeekJson]
+  );
 
   // warn on browser-level navigation (tab close, refresh, typed URL)
   useEffect(() => {
@@ -202,20 +218,20 @@ export function WeeklyScheduleEditor({
           </Button>
         </div>
 
-        <div className="grid gap-2 overflow-x-auto pb-2 sm:grid-cols-7 print:grid-cols-7 print:gap-1 print:overflow-visible">
+        <div className="grid gap-2 overflow-x-auto pb-2 sm:grid-cols-7 print:grid-cols-7 print:gap-[2mm] print:overflow-visible print:pb-0">
           {WEEKDAY_ORDER.map((day) => {
             const assignedIds = new Set([...week[day].morning, ...week[day].afternoon]);
             const available = stores.filter((s) => !assignedIds.has(s.id));
 
             return (
-              <div key={day} className="min-w-[150px] rounded-lg border border-neutral-200 bg-white print:break-inside-avoid">
-                <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600">
+              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[#d9d5f7]">
+                <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[#6b5be6] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
                   {WEEKDAY_LABELS[day]}
                 </div>
 
                 {PERIOD_ORDER.map((period) => (
                   <div key={period}>
-                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">
+                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 print:border-[#e6e3fa] print:bg-[#f3f1fd] print:py-[0.8mm] print:text-[2.4mm] print:text-[#6b5be6] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
                       {PERIOD_LABELS[period]}
                     </div>
                     <ul className="divide-y divide-neutral-100">
@@ -223,8 +239,22 @@ export function WeeklyScheduleEditor({
                         const rowKey = `${day}:${period}:${storeId}`;
                         const isOpen = openRow === rowKey;
                         return (
-                          <li key={storeId} className="relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800">
-                            <span className="truncate">{storeName(storeId)}</span>
+                          <li key={storeId} className="relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm]">
+                            <span className="truncate print:overflow-visible print:whitespace-normal print:leading-tight">{storeName(storeId)}</span>
+                            <button
+                              type="button"
+                              onClick={() => toggleCookChill(day, storeId)}
+                              aria-pressed={cookChill.has(`${day}:${storeId}`)}
+                              title={cookChill.has(`${day}:${storeId}`) ? "Cook & Chill neste dia (clique para tirar)" : "Marcar Cook & Chill neste dia"}
+                              className={
+                                cookChill.has(`${day}:${storeId}`)
+                                  ? "ml-auto shrink-0 rounded bg-orange-100 p-0.5 text-orange-700 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+                                  : "ml-auto shrink-0 rounded p-0.5 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600 print:hidden"
+                              }
+                            >
+                              <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
+                              <span className="sr-only">Cook & Chill</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => setOpenRow(isOpen ? null : rowKey)}
@@ -275,7 +305,7 @@ export function WeeklyScheduleEditor({
                         );
                       })}
                       {week[day][period].length === 0 && (
-                        <li className="px-2 py-1.5 text-center text-xs text-neutral-400">—</li>
+                        <li className="px-2 py-1.5 text-center text-xs text-neutral-400 print:py-[1mm] print:text-[#c9c4f5]">—</li>
                       )}
                     </ul>
                   </div>
@@ -302,6 +332,13 @@ export function WeeklyScheduleEditor({
             );
           })}
         </div>
+
+        <p className="flex items-center gap-1.5 text-xs text-neutral-500 print:text-[2.8mm] print:text-[#6b7390]">
+          <span className="rounded bg-orange-100 p-0.5 text-orange-700 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+            <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
+          </span>
+          = dia de envio do Cook &amp; Chill (proteínas). <span className="print:hidden">Clique na panelinha da loja para marcar ou tirar.</span>
+        </p>
 
         <Button type="submit" className="print:hidden">
           Salvar dias de entrega
