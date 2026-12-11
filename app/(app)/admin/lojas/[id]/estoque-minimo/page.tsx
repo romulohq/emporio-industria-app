@@ -48,6 +48,8 @@ export default async function EstoqueMinimoPage({
   // Osório: a loja só pergunta os produtos marcados em "Mostrar no link de envio"; no Rui a tela segue como era
   const canHide = unit?.slug === OSORIO_ORDERS.unitSlug;
   const shownIds = new Set(((mins ?? []) as StoreProductMin[]).map((m) => m.product_id));
+  // loja do Osório nova nasce com mínimo 0 em tudo: enquanto for assim, o que ela envia nunca vira pedido
+  const withoutMinimums = canHide && shownIds.size > 0 && !((mins ?? []) as StoreProductMin[]).some((m) => Number(m.min_quantity) > 0);
 
   const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
   const minsByProduct = Object.fromEntries(
@@ -72,6 +74,13 @@ export default async function EstoqueMinimoPage({
           {canHide && " Desmarque “Mostrar no link de envio” para ocultar um produto do formulário desta loja."}
         </p>
       </div>
+
+      {withoutMinimums && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Esta loja está com todos os mínimos em 0.</p>
+          <p>Enquanto for assim, o estoque que ela envia não gera pedido e ela não entra no romaneio. Preencha os mínimos e salve.</p>
+        </div>
+      )}
 
       <form action={saveStoreProductMins} className="space-y-6">
         <input type="hidden" name="store_id" value={id} />
