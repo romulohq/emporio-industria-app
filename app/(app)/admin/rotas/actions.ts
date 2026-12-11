@@ -11,6 +11,7 @@ import { computeRouteScheduleImpact } from "@/lib/orders/route-schedule-impact";
 import { regenerateSectorDayOrder } from "@/lib/orders/regenerate-day-order";
 import { relinkStoreReports, acknowledgeLateReportsForRegeneration } from "@/lib/orders/relink-store-reports";
 import { slugify } from "@/lib/format/slugify";
+import { parseBrand } from "@/lib/stores/brand";
 import type { StoreDeliveryDay, Weekday } from "@/lib/types/database.types";
 
 export type FormState = { error?: string } | undefined;
@@ -21,16 +22,22 @@ export async function createRoute(_prevState: FormState, formData: FormData): Pr
   const parsed = createRouteSchema.safeParse({
     name: formData.get("name"),
     unit_id: formData.get("unit_id"),
+    brand: formData.get("brand") || null,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
 
   const supabase = await createClient();
+  // no Osório toda rota é de uma marca (Café ou Pão); no Rui não há marca
+  const { data: unit } = await supabase.from("production_units").select("slug").eq("id", parsed.data.unit_id).maybeSingle();
+  const isOsorio = (unit as { slug: string } | null)?.slug === "osorio-de-paiva";
+  if (isOsorio && !parsed.data.brand) return { error: "Escolha a marca da rota: Empório do Pão ou Empório Café." };
   const { error } = await supabase.from("delivery_routes").insert({
     name: parsed.data.name,
     slug: slugify(parsed.data.name),
     unit_id: parsed.data.unit_id,
+    brand: isOsorio ? parsed.data.brand : null,
   });
 
   if (error) {
@@ -57,10 +64,10 @@ export async function saveUnitSchedule(formData: FormData) {
 
   const supabase = await createClient();
 
-  const { data: routes } = await supabase
-    .from("delivery_routes")
-    .select("id")
-    .eq("unit_id", unitId);
+  // Osório: cada marca (Café / Pão) tem a sua grade; salvar uma não pode apagar os dias da outra
+  const brand = parseBrand(String(formData.get("brand") ?? ""));
+  const routesQuery = supabase.from("delivery_routes").select("id").eq("unit_id", unitId);
+  const { data: routes } = await (brand ? routesQuery.eq("brand", brand) : routesQuery);
   const routeIds = (routes ?? []).map((r) => r.id);
   if (routeIds.length === 0) return;
 
@@ -128,6 +135,7 @@ export async function saveUnitSchedule(formData: FormData) {
   );
   if (impactGroups.length > 0) {
     const params = new URLSearchParams({ unit_id: unitId });
+    if (brand) params.set("marca", brand);
     for (const group of impactGroups) {
       params.append("sector_ids", group.sectorId);
       params.append("delivery_dates", group.deliveryDate);
@@ -164,6 +172,7 @@ export async function applyRouteScheduleImpact(formData: FormData) {
     revalidatePath(base);
     revalidatePath(`${base}/dia`);
   }
+  revalidatePath("/pedidos-osorio", "layout");
 
   const admin = createAdminClient();
   const { data: unit } = await admin.from("production_units").select("slug").eq("id", unit_id).maybeSingle();

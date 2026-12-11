@@ -60,11 +60,11 @@ export async function RomaneioView({
     .eq("delivery_date", date)
     .in("status", ["pending", "in_progress", "completed"]);
 
-  const ordersList = (orders ?? []) as ProductionOrder[];
-  const orderIds = ordersList.map((o) => o.id);
-  const productIds = ordersList.map((o) => o.product_id);
+  const allOrdersList = (orders ?? []) as ProductionOrder[];
+  const orderIds = allOrdersList.map((o) => o.id);
+  const productIds = allOrdersList.map((o) => o.product_id);
 
-  const [{ data: contributions }, { data: products }, { data: sectors }] = await Promise.all([
+  const [{ data: allContributions }, { data: products }, { data: sectors }] = await Promise.all([
     orderIds.length
       ? supabase.from("production_order_contributions").select("*").in("order_id", orderIds)
       : Promise.resolve({ data: [] as ProductionOrderContribution[] }),
@@ -75,7 +75,11 @@ export async function RomaneioView({
   ]);
   const sectorNameById = Object.fromEntries(((sectors ?? []) as Pick<Sector, "id" | "name">[]).map((x) => [x.id, x.name]));
 
-  const contributionsList = (contributions ?? []) as ProductionOrderContribution[];
+  // Osório por marca: só as lojas da marca da aba (no Rui e na visão geral nada muda)
+  const contributionsList = ctx.brand
+    ? ((allContributions ?? []) as ProductionOrderContribution[]).filter((c) => scope.storeIds.has(c.store_id))
+    : ((allContributions ?? []) as ProductionOrderContribution[]);
+  const ordersList = allOrdersList;
   const storeIds = [...new Set(contributionsList.map((c) => c.store_id))];
   const { data: stores } = storeIds.length
     ? await supabase.from("stores").select("*").in("id", storeIds)

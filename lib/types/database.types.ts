@@ -33,6 +33,8 @@ export type DeliveryRoute = {
   unit_id: string;
   name: string;
   slug: string;
+  /** Osório: marca da rota (pao = Empório do Pão, cafe = Empório Café); rotas do Rui não têm */
+  brand: "pao" | "cafe" | null;
   created_at: string;
 };
 

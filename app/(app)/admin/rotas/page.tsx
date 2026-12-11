@@ -4,6 +4,9 @@ import { RouteForm } from "@/components/admin/route-form";
 import { UnitFilter } from "@/components/orders/unit-filter";
 import { WeeklyScheduleEditor } from "@/components/admin/weekly-schedule-editor";
 import { saveUnitSchedule } from "./actions";
+import { BRANDS, parseBrand } from "@/lib/stores/brand";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
 import type {
   DeliveryRoute,
   ProductionUnit,
@@ -14,9 +17,9 @@ import type {
 export default async function RotasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ unit?: string }>;
+  searchParams: Promise<{ unit?: string; marca?: string }>;
 }) {
-  const { unit: unitParam } = await searchParams;
+  const { unit: unitParam, marca } = await searchParams;
   const supabase = await createClient();
 
   const [{ data: routes }, { data: units }, { data: allStores }] = await Promise.all([
@@ -32,7 +35,12 @@ export default async function RotasPage({
   const activeUnitSlug = unitParam ?? "rui-barbosa";
   const activeUnit = unitsList.find((u) => u.slug === activeUnitSlug);
 
-  const unitRouteIds = new Set(routesList.filter((r) => r.unit_id === activeUnit?.id).map((r) => r.id));
+  // Osório: duas subabas, uma por marca, cada uma com as suas rotas e a sua grade de entregas
+  const isOsorio = activeUnit?.slug === "osorio-de-paiva";
+  const activeBrand = isOsorio ? (parseBrand(marca) ?? "pao") : null;
+  const unitRouteIds = new Set(
+    routesList.filter((r) => r.unit_id === activeUnit?.id && (!activeBrand || r.brand === activeBrand)).map((r) => r.id)
+  );
   const unitStores = storesList.filter((s) => unitRouteIds.has(s.route_id));
   const storeIds = unitStores.map((s) => s.id);
 
@@ -50,18 +58,41 @@ export default async function RotasPage({
         </div>
       )}
 
+      {isOsorio && (
+        <div className="flex gap-1 border-b border-neutral-200 print:hidden">
+          {BRANDS.map((b) => (
+            <Link
+              key={b.key}
+              href={`/admin/rotas?unit=osorio-de-paiva&marca=${b.key}`}
+              className={cn(
+                "border-b-2 px-3 py-2 text-sm",
+                activeBrand === b.key ? "border-[#6b5be6] font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
+              )}
+            >
+              Rota {b.label}
+            </Link>
+          ))}
+        </div>
+      )}
+
       <div>
         <h2 className="mb-2 text-sm font-semibold text-neutral-900">
           Dias de entrega
           {activeUnit && <span className="hidden print:inline"> — {activeUnit.name}</span>}
+          {activeBrand && <span className="font-normal text-neutral-500"> — {BRANDS.find((b) => b.key === activeBrand)?.label}</span>}
         </h2>
         {unitStores.length === 0 ? (
-          <p className="text-sm text-neutral-500">Nenhuma loja cadastrada nesta unidade ainda.</p>
+          <p className="text-sm text-neutral-500">
+            {activeBrand
+              ? `Nenhuma loja nas rotas do ${BRANDS.find((b) => b.key === activeBrand)?.label} ainda. Cadastre ou edite a loja em Lojas e escolha uma rota desta marca.`
+              : "Nenhuma loja cadastrada nesta unidade ainda."}
+          </p>
         ) : (
           <WeeklyScheduleEditor
             // each unit has its own schedule: switching the tab must start the editor again, never keep the other unit's days on screen
-            key={activeUnit?.id ?? "none"}
+            key={`${activeUnit?.id ?? "none"}:${activeBrand ?? ""}`}
             unitId={activeUnit?.id ?? ""}
+            brand={activeBrand ?? undefined}
             stores={unitStores.map((s) => ({ id: s.id, name: s.name }))}
             initialEntries={(deliveryDays ?? []) as StoreDeliveryDay[]}
             saveAction={saveUnitSchedule}
@@ -76,7 +107,7 @@ export default async function RotasPage({
         <div className="space-y-4 border-t border-neutral-100 p-4">
           <ul className="grid gap-2 sm:grid-cols-2">
             {routesList
-              .filter((r) => r.unit_id === activeUnit?.id)
+              .filter((r) => r.unit_id === activeUnit?.id && (!activeBrand || r.brand === activeBrand))
               .map((route) => (
                 <li
                   key={route.id}
@@ -86,7 +117,7 @@ export default async function RotasPage({
                 </li>
               ))}
           </ul>
-          <RouteForm units={unitsList} defaultUnitId={activeUnit?.id} />
+          <RouteForm units={unitsList} defaultUnitId={activeUnit?.id} defaultBrand={activeBrand ?? undefined} />
         </div>
       </details>
     </div>

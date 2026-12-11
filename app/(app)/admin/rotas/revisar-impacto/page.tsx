@@ -13,10 +13,10 @@ import type { ProductionUnit, Sector, SectorResponsible } from "@/lib/types/data
 export default async function RevisarImpactoRotaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ unit_id?: string; sector_ids?: string | string[]; delivery_dates?: string | string[] }>;
+  searchParams: Promise<{ unit_id?: string; marca?: string; sector_ids?: string | string[]; delivery_dates?: string | string[] }>;
 }) {
   await requireAreaAccess("rotas");
-  const { unit_id, sector_ids, delivery_dates } = await searchParams;
+  const { unit_id, marca, sector_ids, delivery_dates } = await searchParams;
 
   const sectorIds = sector_ids ? (Array.isArray(sector_ids) ? sector_ids : [sector_ids]) : [];
   const deliveryDates = delivery_dates ? (Array.isArray(delivery_dates) ? delivery_dates : [delivery_dates]) : [];
@@ -25,7 +25,7 @@ export default async function RevisarImpactoRotaPage({
   const { data: unit } = unit_id
     ? await supabase.from("production_units").select("*").eq("id", unit_id).maybeSingle()
     : { data: null as ProductionUnit | null };
-  const backHref = `/admin/rotas${unit?.slug ? `?unit=${unit.slug}` : ""}`;
+  const backHref = `/admin/rotas${unit?.slug ? `?unit=${unit.slug}${marca === "pao" || marca === "cafe" ? `&marca=${marca}` : ""}` : ""}`;
 
   if (!unit_id || sectorIds.length === 0 || sectorIds.length !== deliveryDates.length) {
     return (

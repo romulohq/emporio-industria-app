@@ -4,6 +4,7 @@ import { ChevronRight, Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
+import { scopeOrdersToBrand } from "@/lib/orders/brand-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { StatusBadge } from "@/components/orders/status-badge";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
@@ -34,11 +35,15 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
     supabase.from("products").select("*"),
   ]);
 
-  const ordersList = (orders ?? []) as ProductionOrder[];
-  const orderIds = ordersList.map((o) => o.id);
-  const { data: contributions } = orderIds.length
+  const allOrdersList = (orders ?? []) as ProductionOrder[];
+  const orderIds = allOrdersList.map((o) => o.id);
+  const { data: allContributions } = orderIds.length
     ? await supabase.from("production_order_contributions").select("*").in("order_id", orderIds)
     : { data: [] as ProductionOrderContribution[] };
+  // Osório por marca: só as lojas da marca da aba (no Rui e na visão geral nada muda)
+  const { orders: ordersList, contributions } = ctx.brand
+    ? scopeOrdersToBrand(allOrdersList, (allContributions ?? []) as ProductionOrderContribution[], scope.storeIds)
+    : { orders: allOrdersList, contributions: (allContributions ?? []) as ProductionOrderContribution[] };
 
   const storeIds = [...new Set((contributions ?? []).map((c) => c.store_id))];
   const { data: stores } = storeIds.length

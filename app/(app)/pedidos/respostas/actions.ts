@@ -91,5 +91,6 @@ export async function deleteStockSubmissions(input: unknown): Promise<DeleteSubm
     revalidatePath(`${base}/dia`);
     revalidatePath(base);
   }
+  revalidatePath("/pedidos-osorio", "layout");
   return { deleted };
 }

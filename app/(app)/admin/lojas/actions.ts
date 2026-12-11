@@ -10,6 +10,14 @@ import { storeProductMinRowSchema } from "@/lib/validations/store-product-min";
 import { storeWeekdaysSchema } from "@/lib/validations/delivery-schedule";
 import { relinkStoreReports } from "@/lib/orders/relink-store-reports";
 import { seedOsorioStoreProducts } from "@/lib/orders/seed-osorio-store-products";
+import { brandMismatchMessage, parseBrand, storeFitsRoute } from "@/lib/stores/brand";
+
+/** Rota com marca (Osório) só aceita lojas da mesma marca: EC na rota do Café, EDP na rota do Pão. */
+async function checkStoreFitsRoute(supabase: Awaited<ReturnType<typeof createClient>>, routeId: string, storeName: string): Promise<string | null> {
+  const { data: route } = await supabase.from("delivery_routes").select("brand").eq("id", routeId).maybeSingle();
+  const brand = parseBrand((route as { brand: string | null } | null)?.brand);
+  return brand && !storeFitsRoute(storeName, brand) ? brandMismatchMessage(brand) : null;
+}
 
 export type FormState = { error?: string } | undefined;
 
@@ -26,6 +34,8 @@ export async function createStore(_prevState: FormState, formData: FormData): Pr
   }
 
   const supabase = await createClient();
+  const mismatch = await checkStoreFitsRoute(supabase, parsed.data.route_id, parsed.data.name);
+  if (mismatch) return { error: mismatch };
   const { data: created, error } = await supabase.from("stores").insert(parsed.data).select("id").single();
 
   if (error || !created) {
@@ -54,6 +64,8 @@ export async function updateStore(_prevState: FormState, formData: FormData): Pr
   }
 
   const supabase = await createClient();
+  const mismatch = await checkStoreFitsRoute(supabase, parsed.data.route_id, parsed.data.name);
+  if (mismatch) return { error: mismatch };
   const { error } = await supabase
     .from("stores")
     .update({

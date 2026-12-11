@@ -1,6 +1,6 @@
-import { MonitorView } from "../pedidos/_views/monitor-view";
-import { OSORIO_ORDERS } from "@/lib/orders/units";
+import { redirect } from "next/navigation";
 
+// os Pedidos Osório têm uma aba por marca; a primeira é a do Empório do Pão
 export default function PedidosOsorioPage() {
-  return <MonitorView ctx={OSORIO_ORDERS} />;
+  redirect("/pedidos-osorio/pao");
 }

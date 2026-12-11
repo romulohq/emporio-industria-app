@@ -7,6 +7,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { classifyCycleReports } from "@/lib/orders/classify-send";
 import { requireUser } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
+import { scopeOrdersToBrand } from "@/lib/orders/brand-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
 import { ContributionMenu, type ContributionHistoryItem } from "@/components/orders/contribution-menu";
@@ -86,10 +87,10 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
 
   // only the orders of this screen's unit (its sectors) and, below, only its stores
   const scope = await loadUnitScope(supabase, ctx);
-  const orders = (rawOrders ?? []).filter((o) => scope.sectorIds.has(o.sector_id));
+  const allOrders = (rawOrders ?? []).filter((o) => scope.sectorIds.has(o.sector_id));
 
-  const orderIds = (orders ?? []).map((o) => o.id);
-  const contributions = orderIds.length
+  const orderIds = allOrders.map((o) => o.id);
+  const allContributions = orderIds.length
     ? await fetchAll<ProductionOrderContribution>((from, to) =>
         supabase
           .from("production_order_contributions")
@@ -100,6 +101,11 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
           .range(from, to)
       )
     : ([] as ProductionOrderContribution[]);
+
+  // Osório por marca: só as lojas da marca da aba (no Rui e na visão geral nada muda)
+  const { orders, contributions } = ctx.brand
+    ? scopeOrdersToBrand(allOrders, allContributions, scope.storeIds)
+    : { orders: allOrders, contributions: allContributions };
 
   // contributions built from an earlier cycle's report (store didn't send for this delivery)
   const contributionReportIds = [...new Set((contributions ?? []).map((c) => c.report_id).filter(Boolean))] as string[];
@@ -354,7 +360,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
             ? "Gerado automaticamente a partir do estoque relatado pelas lojas da Unidade Rui Barbosa, considerando o dia de entrega cadastrado de cada loja."
             : "Gerado automaticamente a partir do estoque de congelados relatado pelas lojas, em pacotes, considerando o dia de entrega cadastrado de cada loja."
         }
-        actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} /> : undefined}
+        actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} brand={ctx.brand} /> : undefined}
       />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />

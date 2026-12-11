@@ -7,7 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { generateDayOrders } from "@/lib/orders/generate-day-orders";
 import { regenerateSectorDayOrder } from "@/lib/orders/regenerate-day-order";
 import { fortalezaDateISO } from "@/lib/dates";
-import { OSORIO_ORDERS, RUI_ORDERS } from "@/lib/orders/units";
+import { OSORIO_ORDERS, RUI_ORDERS, osorioOrdersFor } from "@/lib/orders/units";
+import { parseBrand } from "@/lib/stores/brand";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { getUndecidedLateReports, groupLateReports } from "@/lib/orders/late-reports";
@@ -23,6 +24,7 @@ function revalidateOrdersPaths() {
     revalidatePath(base);
     revalidatePath(`${base}/dia`);
   }
+  revalidatePath("/pedidos-osorio", "layout");
 }
 
 /**
@@ -34,12 +36,14 @@ function revalidateOrdersPaths() {
  * incomplete read of the reports.
  */
 export async function updateDayOrders(
-  unit: "rui" | "osorio" = "rui"
+  unit: "rui" | "osorio" = "rui",
+  brand?: string
 ): Promise<{ ok?: boolean; error?: string; movedProducts?: number }> {
   const { userId } = await requireAdmin();
   const supabase = await createClient();
   // the late reports accepted here are only those of the stores of the screen that asked
-  const scope = await loadUnitScope(supabase, unit === "osorio" ? OSORIO_ORDERS : RUI_ORDERS);
+  const osorioBrand = unit === "osorio" ? parseBrand(brand) : null;
+  const scope = await loadUnitScope(supabase, unit === "osorio" ? (osorioBrand ? osorioOrdersFor(osorioBrand) : OSORIO_ORDERS) : RUI_ORDERS);
   const admin = createAdminClient();
 
   // a product moved to another sector (e.g. from Confeitaria to Pães) must show up in the new

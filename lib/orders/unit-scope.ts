@@ -18,7 +18,10 @@ export async function loadUnitScope(supabase: SupabaseClient<Database>, ctx: Ord
 
   const [{ data: sectors }, { data: routes }] = await Promise.all([
     supabase.from("sectors").select("id").eq("unit_id", unit.id),
-    supabase.from("delivery_routes").select("id").eq("unit_id", unit.id),
+    // Osório por marca: só as rotas da marca (Rui e a visão geral do Osório não filtram)
+    ctx.brand
+      ? supabase.from("delivery_routes").select("id").eq("unit_id", unit.id).eq("brand", ctx.brand)
+      : supabase.from("delivery_routes").select("id").eq("unit_id", unit.id),
   ]);
   const routeIds = (routes ?? []).map((r) => r.id as string);
   const { data: stores } = routeIds.length

@@ -7,6 +7,7 @@ import { StoreLink } from "@/components/admin/store-link";
 import { StoreRowMenu } from "@/components/admin/store-row-menu";
 import { OSORIO_ORDERS, RUI_ORDERS } from "@/lib/orders/units";
 import { cn } from "@/lib/utils";
+import { BRANDS, parseBrand, storeBrandOf } from "@/lib/stores/brand";
 import type { DeliveryRoute, ProductionUnit, Store } from "@/lib/types/database.types";
 
 const FRONTS = [
@@ -14,8 +15,8 @@ const FRONTS = [
   { ctx: OSORIO_ORDERS, label: "Osório (congelados)", linkTitle: "Relatar estoque de congelados" },
 ];
 
-export default async function LojasPage({ searchParams }: { searchParams: Promise<{ unit?: string }> }) {
-  const { unit: unitParam } = await searchParams;
+export default async function LojasPage({ searchParams }: { searchParams: Promise<{ unit?: string; marca?: string }> }) {
+  const { unit: unitParam, marca } = await searchParams;
   const supabase = await createClient();
 
   const [{ data: stores }, { data: routes }, { data: units }] = await Promise.all([
@@ -30,11 +31,21 @@ export default async function LojasPage({ searchParams }: { searchParams: Promis
 
   const active = FRONTS.find((f) => f.ctx.unitSlug === unitParam)?.ctx.unitSlug ?? "";
   const frontOrder = (slug: string) => FRONTS.findIndex((f) => f.ctx.unitSlug === slug);
-  const shown = ((stores ?? []) as Store[])
-    .filter((s) => !active || unitSlugOf(s) === active)
+  // subabas: Empório do Pão (nome iniciado por EDP) e Empório Café (nome iniciado por EC)
+  const brand = parseBrand(marca) ?? "pao";
+  const inUnit = ((stores ?? []) as Store[]).filter((s) => !active || unitSlugOf(s) === active);
+  const brandCount = (key: string) => inUnit.filter((s) => storeBrandOf(s.name) === key).length;
+  const shown = inUnit
+    .filter((s) => storeBrandOf(s.name) === brand)
     .sort((a, b) => frontOrder(unitSlugOf(a)) - frontOrder(unitSlugOf(b)) || a.name.localeCompare(b.name, "pt"));
 
   const tabs = [{ slug: "", label: "Todas" }, ...FRONTS.map((f) => ({ slug: f.ctx.unitSlug, label: f.label }))];
+  const hrefFor = (unitSlug: string, brandKey: string) => {
+    const query = new URLSearchParams();
+    if (unitSlug) query.set("unit", unitSlug);
+    query.set("marca", brandKey);
+    return `/admin/lojas?${query.toString()}`;
+  };
 
   return (
     <div className="space-y-4">
@@ -68,13 +79,28 @@ export default async function LojasPage({ searchParams }: { searchParams: Promis
         {tabs.map((tab) => (
           <Link
             key={tab.slug || "all"}
-            href={tab.slug ? `/admin/lojas?unit=${tab.slug}` : "/admin/lojas"}
+            href={hrefFor(tab.slug, brand)}
             className={cn(
               "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
               active === tab.slug ? "bg-orange-600 text-white" : "text-neutral-600 hover:text-neutral-900"
             )}
           >
             {tab.label}
+          </Link>
+        ))}
+      </div>
+
+      <div className="flex gap-1 border-b border-neutral-200">
+        {BRANDS.map((b) => (
+          <Link
+            key={b.key}
+            href={hrefFor(active, b.key)}
+            className={cn(
+              "border-b-2 px-3 py-2 text-sm",
+              brand === b.key ? "border-[#6b5be6] font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
+            )}
+          >
+            {b.label} <span className="font-normal text-neutral-400">({brandCount(b.key)})</span>
           </Link>
         ))}
       </div>

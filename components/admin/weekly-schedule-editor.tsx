@@ -39,11 +39,14 @@ function buildWeek(entries: ScheduleEntry[]): WeekSchedule {
 
 export function WeeklyScheduleEditor({
   unitId,
+  brand,
   stores,
   initialEntries,
   saveAction,
 }: {
   unitId: string;
+  /** Osório: o editor mostra só as lojas de uma marca, e salvar mexe só nelas */
+  brand?: string;
   stores: StoreOption[];
   initialEntries: ScheduleEntry[];
   saveAction: (formData: FormData) => void | Promise<void>;
@@ -165,6 +168,7 @@ export function WeeklyScheduleEditor({
     setSaving(true);
     const fd = new FormData();
     fd.set("unit_id", unitId);
+    if (brand) fd.set("brand", brand);
     fd.set("schedule", scheduleJson);
     await saveAction(fd);
     setSaving(false);
@@ -183,6 +187,7 @@ export function WeeklyScheduleEditor({
       <style>{"@media print { @page { size: A4 landscape; margin: 10mm; } }"}</style>
       <form action={saveAction} className="space-y-4">
         <input type="hidden" name="unit_id" value={unitId} />
+        {brand && <input type="hidden" name="brand" value={brand} />}
         <input type="hidden" name="schedule" value={scheduleJson} />
 
         <div className="flex justify-end print:hidden">
