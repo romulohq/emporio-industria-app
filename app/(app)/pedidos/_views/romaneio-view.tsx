@@ -169,7 +169,10 @@ export async function RomaneioView({
     }))
     .sort((a, b) => a.title.localeCompare(b.title));
 
-  const visibleSheets = storeParam ? sheets.filter((s) => s.key === storeParam) : sheets;
+  // ?loja=id1,id2: só essas lojas (sem o parâmetro, ou sem nenhuma loja válida nele, são todas)
+  const wantedStores = new Set((storeParam ?? "").split(",").filter(Boolean));
+  const filtered = wantedStores.size ? sheets.filter((s) => wantedStores.has(s.key)) : sheets;
+  const visibleSheets = filtered;
 
   const subtitle = `Romaneio de entrega · ${WEEKDAY_LABELS[weekdayOfISODate(date)]}, ${formatBrDate(date)}`;
 
