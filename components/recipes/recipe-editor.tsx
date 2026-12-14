@@ -1,5 +1,6 @@
 "use client";
 
+import { SuggestInput } from "@/components/ui/suggest-input";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,6 +152,11 @@ export function RecipeEditor({
     const seen = new Set(rawMaterials.map((m) => matchKey(m.name)));
     return [...rawMaterials, ...justCreated.filter((m) => !seen.has(matchKey(m.name)))];
   }, [rawMaterials, justCreated]);
+  const rawOptions = useMemo(
+    () => allRawMaterials.map((m) => ({ id: m.id, label: m.name, hint: m.unit })),
+    [allRawMaterials]
+  );
+  const productOptions = useMemo(() => products.map((p) => ({ id: p.id, label: p.name, hint: p.unit })), [products]);
   const rawByName = useMemo(() => new Map(allRawMaterials.map((m) => [matchKey(m.name), m])), [allRawMaterials]);
 
   // formulário rápido "Cadastrar matéria-prima"
@@ -592,18 +598,20 @@ export function RecipeEditor({
               {lines.map((line) => (
                 <div key={line.key} className="grid grid-cols-[1fr_5.5rem_5rem_2rem] items-center gap-2">
                   {line.kind === "raw" ? (
-                    <input
+                    <SuggestInput
                       value={line.name}
-                      onChange={(e) => {
-                        const match = rawByName.get(matchKey(e.target.value));
-                        update(line.key, { name: e.target.value, ...(match && !line.quantity ? { unit: match.unit } : {}) });
+                      onChange={(value) => {
+                        const match = rawByName.get(matchKey(value));
+                        update(line.key, { name: value, ...(match && !line.quantity ? { unit: match.unit } : {}) });
                       }}
-                      list="recipe-raw-materials"
-                      data-line-name={line.key}
+                      options={rawOptions}
+                      dataLineName={line.key}
                       placeholder="Ingrediente (digite para buscar ou cadastrar)"
-                      aria-label="Ingrediente"
+                      ariaLabel="Ingrediente"
                       disabled={!canEdit}
                       className={field}
+                      newItemLabel={(typed) => `“${typed}” ainda não existe: será cadastrada como matéria-prima ao salvar a ficha.`}
+                      emptyLabel="Nenhuma matéria-prima cadastrada."
                     />
                   ) : line.kind === "product" ? (
                     <div className="flex items-center gap-1.5">
@@ -611,18 +619,19 @@ export function RecipeEditor({
                         <Package className="h-3 w-3" />
                         Produto
                       </span>
-                      <input
+                      <SuggestInput
                         value={line.name}
-                        onChange={(e) => {
-                          const match = productByName.get(matchKey(e.target.value));
-                          update(line.key, { name: e.target.value, ...(match && !line.quantity ? { unit: match.unit } : {}) });
+                        onChange={(value) => {
+                          const match = productByName.get(matchKey(value));
+                          update(line.key, { name: value, ...(match && !line.quantity ? { unit: match.unit } : {}) });
                         }}
-                        list="recipe-products"
-                        data-line-name={line.key}
+                        options={productOptions}
+                        dataLineName={line.key}
                         placeholder="Produto (digite para buscar, ex.: Molho de tomate)"
-                        aria-label="Produto usado como ingrediente"
+                        ariaLabel="Produto usado como ingrediente"
                         disabled={!canEdit}
                         className={`${field} ${line.name.trim() !== "" && !productByName.has(matchKey(line.name)) ? "border-red-400" : ""}`}
+                        emptyLabel="Nenhum produto encontrado."
                       />
                     </div>
                   ) : line.kind === "ingredient" ? (
@@ -845,16 +854,6 @@ export function RecipeEditor({
                 Ver matérias-primas
               </Link>
             </p>
-            <datalist id="recipe-raw-materials">
-              {allRawMaterials.map((m) => (
-                <option key={m.id} value={m.name} />
-              ))}
-            </datalist>
-            <datalist id="recipe-products">
-              {products.map((p) => (
-                <option key={p.id} value={p.name} />
-              ))}
-            </datalist>
             <datalist id="recipe-units">
               {UNITS.map((u) => (
                 <option key={u} value={u} />
