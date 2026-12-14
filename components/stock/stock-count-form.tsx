@@ -1,5 +1,6 @@
 "use client";
 
+import { enterGoesToNextField } from "@/lib/ui/enter-next-field";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -648,6 +649,8 @@ function GroupRows({
                 inputMode="decimal"
                 value={raw}
                 onChange={(e) => changeBoxes(row.id, e.target.value)}
+                onKeyDown={enterGoesToNextField}
+                data-count-field=""
                 className="w-20 rounded-md border border-neutral-300 px-2 py-1 text-right text-base tabular-nums focus:border-orange-500 focus:outline-none sm:text-sm"
               />
             </td>
