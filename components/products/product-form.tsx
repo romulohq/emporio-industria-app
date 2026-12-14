@@ -49,6 +49,9 @@ export function ProductForm({
   // fábrica: começa na do produto (ou na do setor) e acompanha o setor escolhido enquanto não for mexida à mão
   const [factoryId, setFactoryId] = useState(effectiveFactoryId(product?.factory_unit_id, product ? unitOf(product.sector_id) : null));
   const [factoryTouched, setFactoryTouched] = useState(false);
+  // Cook & Chill só existe na Fábrica Osório
+  const osorioUnitId = units?.find((u) => u.slug === "osorio-de-paiva")?.id;
+  const showCookChill = !!osorioUnitId && !!sectorId && unitOf(sectorId) === osorioUnitId;
   const unitMessage = changesUnit
     ? `Este setor é da unidade "${newUnit ? (unitNames[newUnit] ?? "outra unidade") : "outra unidade"}", e o produto hoje é de "${originalUnit ? (unitNames[originalUnit] ?? "outra unidade") : "outra unidade"}". Ao salvar, ele sai das listas da unidade atual (por exemplo, da contagem de congelados da Fábrica Osório).`
     : null;
@@ -251,6 +254,18 @@ export function ProductForm({
               futuros do que foi enviado.
             </p>
           </div>
+
+          {showCookChill && (
+          <label className="flex items-start gap-2 text-sm text-neutral-800">
+            <input type="checkbox" name="cook_chill" defaultChecked={product?.cook_chill ?? false} className="mt-0.5 h-4 w-4 accent-orange-600" />
+            <span>
+              <span className="font-medium">Cook &amp; Chill (proteína do almoço)</span>
+              <span className="block text-xs text-neutral-500">
+                Só aparece para a loja preencher, e só entra no pedido, nos dias de entrega marcados com Cook &amp; Chill na tela de Rotas.
+              </span>
+            </span>
+          </label>
+          )}
 
           <div>
             <Label htmlFor="production_group">Grupo de produção (opcional)</Label>

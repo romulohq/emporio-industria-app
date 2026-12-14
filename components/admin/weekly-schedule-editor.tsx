@@ -40,6 +40,7 @@ function buildWeek(entries: ScheduleEntry[]): WeekSchedule {
 export function WeeklyScheduleEditor({
   unitId,
   brand,
+  cookChillEnabled = false,
   stores,
   initialEntries,
   saveAction,
@@ -47,6 +48,8 @@ export function WeeklyScheduleEditor({
   unitId: string;
   /** Osório: o editor mostra só as lojas de uma marca, e salvar mexe só nelas */
   brand?: string;
+  /** só a Fábrica Osório tem Cook & Chill: nas outras rotas (Rui Barbosa) a grade não mostra nada disso */
+  cookChillEnabled?: boolean;
   stores: StoreOption[];
   initialEntries: ScheduleEntry[];
   saveAction: (formData: FormData) => void | Promise<void>;
@@ -136,12 +139,12 @@ export function WeeklyScheduleEditor({
     for (const day of WEEKDAY_ORDER) {
       for (const period of PERIOD_ORDER) {
         week[day][period].forEach((storeId, position) => {
-          entries.push({ store_id: storeId, weekday: day, period, position, cook_chill: cookChill.has(`${day}:${storeId}`) });
+          entries.push({ store_id: storeId, weekday: day, period, position, cook_chill: cookChillEnabled && cookChill.has(`${day}:${storeId}`) });
         });
       }
     }
     return JSON.stringify(entries);
-  }, [week, cookChill]);
+  }, [week, cookChill, cookChillEnabled]);
 
   const isDirty = useMemo(
     () => JSON.stringify([week, [...cookChill].sort()]) !== initialWeekJson,
@@ -224,7 +227,7 @@ export function WeeklyScheduleEditor({
             const available = stores.filter((s) => !assignedIds.has(s.id));
 
             return (
-              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[#d9d5f7]">
+              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-h-[120mm] print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[#d9d5f7]">
                 <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[#6b5be6] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
                   {WEEKDAY_LABELS[day]}
                 </div>
@@ -241,6 +244,7 @@ export function WeeklyScheduleEditor({
                         return (
                           <li key={storeId} className="relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm]">
                             <span className="truncate print:overflow-visible print:whitespace-normal print:leading-tight">{storeName(storeId)}</span>
+                            {cookChillEnabled && (
                             <button
                               type="button"
                               onClick={() => toggleCookChill(day, storeId)}
@@ -255,6 +259,7 @@ export function WeeklyScheduleEditor({
                               <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
                               <span className="sr-only">Cook & Chill</span>
                             </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setOpenRow(isOpen ? null : rowKey)}
@@ -333,12 +338,14 @@ export function WeeklyScheduleEditor({
           })}
         </div>
 
+        {cookChillEnabled && (
         <p className="flex items-center gap-1.5 text-xs text-neutral-500 print:text-[2.8mm] print:text-[#6b7390]">
           <span className="rounded bg-orange-100 p-0.5 text-orange-700 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
             <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
           </span>
           = dia de envio do Cook &amp; Chill (proteínas). <span className="print:hidden">Clique na panelinha da loja para marcar ou tirar.</span>
         </p>
+        )}
 
         <Button type="submit" className="print:hidden">
           Salvar dias de entrega

@@ -105,6 +105,7 @@ export async function createProduct(_prevState: FormState, formData: FormData): 
     factory_unit_id: formData.get("factory_unit_id"),
     current_quantity: formData.get("current_quantity"),
     production_group: formData.get("production_group"),
+    cook_chill: formData.get("cook_chill") === "on",
   });
 
   if (!parsed.success) {
@@ -195,6 +196,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
     cost_price: formData.get("cost_price"),
     factory_unit_id: formData.get("factory_unit_id"),
     production_group: formData.get("production_group"),
+    cook_chill: formData.get("cook_chill") === "on",
   });
 
   if (!parsed.success) {
@@ -246,6 +248,7 @@ export async function updateProduct(_prevState: FormState, formData: FormData): 
       cost_price: parsed.data.cost_price,
       factory_unit_id: parsed.data.factory_unit_id,
       production_group: parsed.data.production_group,
+      cook_chill: parsed.data.cook_chill,
     })
     .eq("id", id);
 

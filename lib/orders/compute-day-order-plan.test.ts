@@ -174,3 +174,44 @@ describe("reports the admin chose not to consider", () => {
     expect(plan.byProduct.get(P)!.get("A")).toEqual({ quantity: 9, reportId: "late" });
   });
 });
+
+describe("Cook & Chill (só Osório)", () => {
+  const WEDNESDAY = "2026-10-07";
+  beforeEach(() => {
+    tables.products = [{ id: P, name: "Cupim", sector_id: "s1", unit: "kg", cook_chill: true }];
+    tables.store_delivery_days = [
+      { store_id: "O", weekday: "monday", cook_chill: true },
+      { store_id: "O", weekday: "wednesday", cook_chill: false },
+      { store_id: "A", weekday: "monday", cook_chill: false },
+      { store_id: "A", weekday: "wednesday", cook_chill: false },
+    ];
+  });
+
+  it("a loja do Osório recebe a proteína na entrega marcada com Cook & Chill", async () => {
+    tables.store_stock_reports = [report("o1", "O", 2, MONDAY, "2026-10-01T10:00:00Z", "so")];
+    const plan = await computeDayOrderPlan(MONDAY);
+    expect(plan.byProduct.get(P)!.get("O")).toEqual({ quantity: 8, reportId: "o1" });
+  });
+
+  it("e não recebe na entrega sem Cook & Chill", async () => {
+    tables.store_stock_reports = [report("o2", "O", 2, WEDNESDAY, "2026-10-01T10:00:00Z", "so")];
+    const plan = await computeDayOrderPlan(WEDNESDAY);
+    expect(plan.byProduct.get(P)?.get("O")).toBeUndefined();
+  });
+
+  it("loja do Osório sem nenhuma panelinha marcada continua recebendo em todas as entregas", async () => {
+    tables.store_delivery_days = [
+      { store_id: "O", weekday: "monday", cook_chill: false },
+      { store_id: "O", weekday: "wednesday", cook_chill: false },
+    ];
+    tables.store_stock_reports = [report("o3", "O", 2, WEDNESDAY, "2026-10-01T10:00:00Z", "so")];
+    const plan = await computeDayOrderPlan(WEDNESDAY);
+    expect(plan.byProduct.get(P)!.get("O")).toEqual({ quantity: 8, reportId: "o3" });
+  });
+
+  it("Rui Barbosa não é afetada, mesmo com o produto marcado", async () => {
+    tables.store_stock_reports = [report("a1", "A", 2, WEDNESDAY, "2026-10-01T10:00:00Z", "sa")];
+    const plan = await computeDayOrderPlan(WEDNESDAY);
+    expect(plan.byProduct.get(P)!.get("A")).toEqual({ quantity: 8, reportId: "a1" });
+  });
+});

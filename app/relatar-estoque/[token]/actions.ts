@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isWholeUnit, stockReportRowSchema } from "@/lib/validations/stock-report";
 import { computeCurrentCycle } from "@/lib/delivery-schedule";
+import { storeReceivesCookChill } from "@/lib/orders/cook-chill";
 import { flagLateWithoutOrder } from "@/lib/orders/late-without-order";
 import { compareSectorNames } from "@/lib/format/sectors";
 import { orderUnitOf } from "@/lib/orders/units";
@@ -28,7 +29,7 @@ export async function submitStockReport(
 
   const { data: store } = await admin
     .from("stores")
-    .select("id, name, active")
+    .select("id, name, active, route_id")
     .eq("access_token", token)
     .single();
 
@@ -50,6 +51,22 @@ export async function submitStockReport(
 
   const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday));
 
+  // Osório: entrega sem Cook & Chill não aceita as proteínas do Cook & Chill (o formulário já as bloqueia; isto protege o envio)
+  const blockedProductIds = new Set<string>();
+  if (!storeReceivesCookChill((deliveryDays ?? []) as StoreDeliveryDay[], cycle?.deliveryWeekday) && allowedProductIds.size > 0) {
+    const { data: unit } = await admin.from("production_units").select("id").eq("slug", "osorio-de-paiva").maybeSingle();
+    const { data: osorioRoutes } = unit ? await admin.from("delivery_routes").select("id").eq("unit_id", unit.id) : { data: [] };
+    const isOsorioStore = !!store.route_id && (osorioRoutes ?? []).some((r) => r.id === store.route_id);
+    if (isOsorioStore) {
+      const { data: cookChillProducts } = await admin
+        .from("products")
+        .select("id")
+        .in("id", [...allowedProductIds])
+        .eq("cook_chill", true);
+      for (const p of cookChillProducts ?? []) blockedProductIds.add(p.id as string);
+    }
+  }
+
   const submissionId = randomUUID();
   const rows: {
     store_id: string;
@@ -62,7 +79,7 @@ export async function submitStockReport(
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith("qty_")) continue;
     const productId = key.slice(4);
-    if (!allowedProductIds.has(productId)) continue;
+    if (!allowedProductIds.has(productId) || blockedProductIds.has(productId)) continue;
 
     const parsed = stockReportRowSchema.safeParse({ product_id: productId, quantity_reported: value });
     if (!parsed.success) continue;

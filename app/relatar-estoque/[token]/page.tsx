@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { StockReportForm, type ReportProduct } from "@/components/public/stock-report-form";
 import { submitStockReport } from "./actions";
 import { computeCurrentCycle, isCycleLate } from "@/lib/delivery-schedule";
+import { COOK_CHILL_LABEL, nextCookChillDelivery, storeReceivesCookChill } from "@/lib/orders/cook-chill";
 import { formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { compareSectorNames } from "@/lib/format/sectors";
@@ -69,8 +70,17 @@ export default async function RelatarEstoquePage({
 
   const sectorNameById = Object.fromEntries((sectors ?? []).map((s) => [s.id, s.name]));
 
+  // Osório: as proteínas do Cook & Chill só entram no relato da entrega que tem Cook & Chill (grade de rotas)
+  const storeDays = (deliveryDays ?? []) as StoreDeliveryDay[];
+  const cookChillOpen = storeReceivesCookChill(storeDays, cycle?.deliveryWeekday);
+  const cookChillProducts: ReportProduct[] = [];
+
   const groupsMap = new Map<string, ReportProduct[]>();
   for (const product of products ?? []) {
+    if (isOsorioStore && product.cook_chill) {
+      cookChillProducts.push({ id: product.id, name: product.name, unit: orderUnitOf(product) });
+      continue;
+    }
     const sectorName = sectorNameById[product.sector_id] ?? "Outros";
     const list = groupsMap.get(sectorName) ?? [];
     list.push({ id: product.id, name: product.name, unit: orderUnitOf(product) });
@@ -78,7 +88,26 @@ export default async function RelatarEstoquePage({
   }
   const groups = [...groupsMap.entries()]
     .map(([sectorName, products]) => ({ sectorName, products }))
-    .sort((x, y) => compareSectorNames(x.sectorName, y.sectorName));
+    .sort((x, y) => compareSectorNames(x.sectorName, y.sectorName)) as {
+    sectorName: string;
+    products: ReportProduct[];
+    locked?: boolean;
+    note?: string;
+  }[];
+
+  if (cookChillProducts.length > 0) {
+    const next = cookChillOpen ? null : nextCookChillDelivery(storeDays);
+    groups.push({
+      sectorName: COOK_CHILL_LABEL,
+      products: cookChillProducts,
+      locked: !cookChillOpen,
+      note: cookChillOpen
+        ? undefined
+        : `No próximo pedido você não receberá itens do Cook & Chill (proteínas do almoço).${
+            next ? ` O próximo Cook & Chill chega na entrega de ${WEEKDAY_LABELS[next.weekday]}, ${formatBrDate(next.date)}.` : ""
+          }`,
+    });
+  }
 
   const boundAction = submitStockReport.bind(null, token);
 

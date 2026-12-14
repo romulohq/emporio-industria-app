@@ -42,6 +42,7 @@ export const productSchema = z.object({
       }
       return v;
     }),
+  cook_chill: z.boolean().default(false),
   min_quantity: z.coerce.number().min(0, "Não pode ser negativo"),
   units_per_box: z.coerce.number().positive("Informe um valor maior que zero").default(1),
   current_quantity: z.coerce.number().min(0, "Não pode ser negativo").optional(),

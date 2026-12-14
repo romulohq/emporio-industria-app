@@ -2,7 +2,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { weekdayOfISODate } from "@/lib/dates";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import type { Product, StoreProductMin, StoreStockReport } from "@/lib/types/database.types";
+import { storeReceivesCookChill } from "@/lib/orders/cook-chill";
+import type { Product, StoreDeliveryDay, StoreProductMin, StoreStockReport } from "@/lib/types/database.types";
 
 export type PlannedContribution = { quantity: number; reportId: string };
 
@@ -137,8 +138,23 @@ export async function computeDayOrderPlan(
     }
   }
 
+  // Cook & Chill (só Osório): a loja não recebe as proteínas nas entregas sem Cook & Chill na grade de rotas
+  const skipCookChill = new Set<string>();
+  if ([...productsById.values()].some((p) => p.cook_chill)) {
+    const osorioStoreIds = await loadOsorioStoreIds(admin);
+    const { data: dayMarks } = await admin.from("store_delivery_days").select("store_id, weekday, cook_chill").in("store_id", storeIds);
+    const marksByStore = new Map<string, StoreDeliveryDay[]>();
+    for (const d of (dayMarks ?? []) as StoreDeliveryDay[]) {
+      marksByStore.set(d.store_id, [...(marksByStore.get(d.store_id) ?? []), d]);
+    }
+    for (const id of storeIds) {
+      if (osorioStoreIds.has(id) && !storeReceivesCookChill(marksByStore.get(id) ?? [], weekday)) skipCookChill.add(id);
+    }
+  }
+
   const byProduct = new Map<string, Map<string, PlannedContribution>>();
   for (const min of minRows) {
+    if (skipCookChill.has(min.store_id) && productsById.get(min.product_id)?.cook_chill) continue;
     const report = latestReportByStoreProduct.get(`${min.store_id}:${min.product_id}`);
     if (!report) continue;
 

@@ -104,6 +104,7 @@ export default async function RotasPage({
             key={`${activeUnit?.id ?? "none"}:${activeBrand ?? ""}`}
             unitId={activeUnit?.id ?? ""}
             brand={activeBrand ?? undefined}
+            cookChillEnabled={isOsorio}
             stores={unitStores.map((s) => ({ id: s.id, name: s.name }))}
             initialEntries={(deliveryDays ?? []) as StoreDeliveryDay[]}
             saveAction={saveUnitSchedule}

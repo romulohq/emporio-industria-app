@@ -159,6 +159,8 @@ export type Product = {
   active: boolean;
   /** fora da contagem de congelados do Estoque (continua cadastrado, com histórico e pedidos) */
   hide_from_stock_count: boolean;
+  /** proteína do Cook & Chill: só é pedida (e só aparece no relato da loja) nos dias de entrega com Cook & Chill */
+  cook_chill: boolean;
   converted_to: "subproduct" | "raw_material" | null;
   converted_id: string | null;
   created_by: string | null;
