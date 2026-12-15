@@ -43,7 +43,11 @@ export default async function ContagemHortifrutPage({ searchParams }: { searchPa
 
   return (
     <div className="space-y-4">
-      {profile.is_admin && <HortifrutLinkCard token={token} />}
+      {profile.is_admin && (
+        <div className="print:hidden">
+          <HortifrutLinkCard token={token} />
+        </div>
+      )}
       <HortifrutCountForm key={date} date={date} rows={rows} canEdit={profile.is_admin || sectors.length > 0} />
     </div>
   );

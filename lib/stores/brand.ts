@@ -7,8 +7,8 @@ export const BRANDS: { key: Brand; label: string; prefix: string }[] = [
 ];
 
 /** Cores da marca Empório do Pão (logo e ícones): marrom escuro, ferrugem, bege e creme. */
-export const PAO_BROWN = "#3e2417";
-export const PAO_RUST = "#a0521f";
+export const PAO_BROWN = "#9c5226"; // marrom terracota dos ícones (mais claro que o da logo)
+export const PAO_RUST = "#9c5226";
 export const PAO_TAN = "#cf9e76";
 export const PAO_CREAM = "#e8d8c6";
 
