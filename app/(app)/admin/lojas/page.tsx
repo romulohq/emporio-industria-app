@@ -7,7 +7,7 @@ import { StoreLink } from "@/components/admin/store-link";
 import { StoreRowMenu } from "@/components/admin/store-row-menu";
 import { OSORIO_ORDERS, RUI_ORDERS } from "@/lib/orders/units";
 import { cn } from "@/lib/utils";
-import { BRANDS, parseBrand, storeBrandOf } from "@/lib/stores/brand";
+import { BRAND_ACCENT, BRANDS, parseBrand, storeBrandOf } from "@/lib/stores/brand";
 import type { DeliveryRoute, ProductionUnit, Store } from "@/lib/types/database.types";
 
 const FRONTS = [
@@ -97,8 +97,9 @@ export default async function LojasPage({ searchParams }: { searchParams: Promis
             href={hrefFor(active, b.key)}
             className={cn(
               "border-b-2 px-3 py-2 text-sm",
-              brand === b.key ? "border-[#6b5be6] font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
+              brand === b.key ? "font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
             )}
+            style={brand === b.key ? { borderColor: BRAND_ACCENT[b.key] } : undefined}
           >
             {b.label} <span className="font-normal text-neutral-400">({brandCount(b.key)})</span>
           </Link>

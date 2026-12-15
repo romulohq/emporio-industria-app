@@ -4,7 +4,7 @@ import { RouteForm } from "@/components/admin/route-form";
 import { UnitFilter } from "@/components/orders/unit-filter";
 import { WeeklyScheduleEditor } from "@/components/admin/weekly-schedule-editor";
 import { saveUnitSchedule } from "./actions";
-import { BRANDS, parseBrand } from "@/lib/stores/brand";
+import { BRAND_ACCENT, BRANDS, parseBrand } from "@/lib/stores/brand";
 import Link from "next/link";
 import Image from "next/image";
 import { formatBrDate, fortalezaDateISO } from "@/lib/dates";
@@ -68,8 +68,9 @@ export default async function RotasPage({
               href={`/admin/rotas?unit=osorio-de-paiva&marca=${b.key}`}
               className={cn(
                 "border-b-2 px-3 py-2 text-sm",
-                activeBrand === b.key ? "border-[#6b5be6] font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
+                activeBrand === b.key ? "font-bold text-neutral-700" : "border-transparent font-medium text-neutral-500 hover:text-neutral-800"
               )}
+              style={activeBrand === b.key ? { borderColor: BRAND_ACCENT[b.key] } : undefined}
             >
               Rota {b.label}
             </Link>

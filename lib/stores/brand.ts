@@ -6,6 +6,24 @@ export const BRANDS: { key: Brand; label: string; prefix: string }[] = [
   { key: "cafe", label: "Empório Café", prefix: "EC" },
 ];
 
+/** Cores da marca Empório do Pão (logo e ícones): marrom escuro, ferrugem, bege e creme. */
+export const PAO_BROWN = "#3e2417";
+export const PAO_RUST = "#a0521f";
+export const PAO_TAN = "#cf9e76";
+export const PAO_CREAM = "#e8d8c6";
+
+/** Cores da marca Empório Café (logo): verde-oliva acinzentado e letras claras. */
+export const CAFE_OLIVE = "#858a6c";
+export const CAFE_LIGHT = "#f4f1e8";
+
+/** Cor de destaque (aba ativa) de cada marca. */
+export const BRAND_ACCENT: Record<Brand, string> = { pao: PAO_RUST, cafe: CAFE_OLIVE };
+/** Cores do botão da marca na aba ativa: fundo e texto. */
+export const BRAND_BUTTON: Record<Brand, { bg: string; fg: string }> = {
+  pao: { bg: PAO_BROWN, fg: PAO_CREAM },
+  cafe: { bg: CAFE_OLIVE, fg: CAFE_LIGHT },
+};
+
 export const BRAND_LABEL: Record<Brand, string> = { pao: "Empório do Pão", cafe: "Empório Café" };
 
 export function parseBrand(value: string | null | undefined): Brand | null {
