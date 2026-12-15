@@ -15,6 +15,23 @@ export const HIGHLIGHT_COLORS = [
   { value: "#fca5a5", label: "Vermelho" },
 ] as const;
 
+/**
+ * A marca de um produto guarda a cor do marca-texto e/o sublinhado num único texto (a coluna `color`):
+ * "#fde047" (só cor), "u" (só sublinhado) ou "#fde047|u" (os dois).
+ */
+export type ParsedMark = { color: string | null; underline: boolean };
+
+export function parseMark(value: string | undefined): ParsedMark {
+  if (!value) return { color: null, underline: false };
+  const parts = value.split("|");
+  return { color: parts.find((p) => p.startsWith("#")) ?? null, underline: parts.includes("u") };
+}
+
+export function composeMark(mark: ParsedMark): string | null {
+  const parts = [mark.color, mark.underline ? "u" : null].filter(Boolean);
+  return parts.length > 0 ? parts.join("|") : null;
+}
+
 type Marks = Record<string, string>;
 const EMPTY: Marks = {};
 

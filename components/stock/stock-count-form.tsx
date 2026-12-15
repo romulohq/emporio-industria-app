@@ -4,7 +4,7 @@ import { enterGoesToNextField } from "@/lib/ui/enter-next-field";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, ChevronRight, Eraser, Pencil, Pin, Printer, Search, X } from "lucide-react";
+import { Check, ChevronRight, Eraser, Pencil, Pin, Printer, Search, Underline, X } from "lucide-react";
 import { MarkerIcon } from "@/components/icons/marker-icon";
 import { CoverageBar } from "@/components/stock/coverage-bar";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@/app/(app)/estoque/contagem-actions";
 import { unitOptionsFor } from "@/lib/format/units";
 import { setPinnedDate, usePinnedDate } from "@/lib/stock/pinned-date";
-import { HIGHLIGHT_COLORS, clearHighlights, setHighlight, useHighlights } from "@/lib/stock/highlights";
+import { HIGHLIGHT_COLORS, clearHighlights, composeMark, parseMark, setHighlight, useHighlights } from "@/lib/stock/highlights";
 import { StockPrintReport, type PrintGroup } from "@/components/stock/stock-print-report";
 import { coverageOf, stockUnits } from "@/lib/stock/coverage";
 
@@ -43,6 +43,17 @@ function parseDraft(draft: Draft | undefined, saved: Limits): Limits {
   return {
     min: Number.isFinite(min) && min >= 0 ? min : saved.min,
     per: Number.isFinite(per) && per > 0 ? per : saved.per,
+  };
+}
+
+
+/** Estilo de um produto marcado: fundo da cor do marca-texto e/ou sublinhado. */
+function markStyle(value: string | undefined): React.CSSProperties | undefined {
+  const mark = parseMark(value);
+  if (!mark.color && !mark.underline) return undefined;
+  return {
+    ...(mark.color ? { backgroundColor: mark.color } : {}),
+    ...(mark.underline ? { textDecorationLine: "underline", textDecorationThickness: "2px", textUnderlineOffset: "4px", textDecorationColor: "#171717" } : {}),
   };
 }
 
@@ -176,13 +187,16 @@ export function StockCountForm({
     router.refresh();
   }
 
-  // highlighter: null = off; otherwise the colour in use, or "eraser"
+  // highlighter: null = off; otherwise the colour in use, "underline" or "eraser"
   const highlights = useHighlights(date);
   const [pen, setPen] = useState<string | null>(null);
   function markProduct(productId: string) {
     if (pen === null) return;
-    if (pen === "eraser" || highlights[productId] === pen) setHighlight(date, productId, null);
-    else setHighlight(date, productId, pen);
+    const current = parseMark(highlights[productId]);
+    if (pen === "eraser") setHighlight(date, productId, null);
+    // sublinhar liga e desliga o sublinhado e mantém a cor; clicar de novo na mesma cor tira só a cor
+    else if (pen === "underline") setHighlight(date, productId, composeMark({ ...current, underline: !current.underline }));
+    else setHighlight(date, productId, composeMark({ ...current, color: current.color === pen ? null : pen }));
   }
 
   // pesquisa de produto: some o que não combina (sem acento e sem diferença de maiúsculas) e abre os setores com resultado
@@ -344,7 +358,7 @@ export function StockCountForm({
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm">
           <MarkerIcon className="h-4 w-4 text-orange-600" />
           <span className="font-medium text-neutral-800">Marca-texto</span>
-          <span className="text-xs text-neutral-500">Escolha a cor e clique nos produtos. As marcas valem só para este dia.</span>
+          <span className="text-xs text-neutral-500">Escolha a cor ou o sublinhado e clique nos produtos. As marcas valem só para este dia.</span>
           <div className="ml-1 flex items-center gap-1.5">
             {HIGHLIGHT_COLORS.map((c) => (
               <button
@@ -362,6 +376,19 @@ export function StockCountForm({
                 {pen === c.value && <Check className="h-3 w-3 text-neutral-800" strokeWidth={3} />}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setPen("underline")}
+              aria-label="Sublinhar"
+              title="Sublinhar: clique num produto para sublinhar (de novo, para tirar). Dá para sublinhar e marcar com cor"
+              aria-pressed={pen === "underline"}
+              className={`ml-1 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${
+                pen === "underline" ? "border-neutral-800 bg-neutral-100 text-neutral-900" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50"
+              }`}
+            >
+              <Underline className="h-3.5 w-3.5" />
+              Sublinhar
+            </button>
             <button
               type="button"
               onClick={() => setPen("eraser")}
@@ -580,7 +607,7 @@ function GroupRows({
             >
               <span
                 className="rounded px-1 py-0.5 -mx-1 [box-decoration-break:clone] [-webkit-box-decoration-break:clone]"
-                style={highlights[row.id] ? { backgroundColor: highlights[row.id] } : undefined}
+                style={markStyle(highlights[row.id])}
               >
                 {row.name}
               </span>
