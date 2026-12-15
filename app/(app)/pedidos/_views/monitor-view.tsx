@@ -60,7 +60,7 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
+      <PageHeader tone={ctx.brand ?? undefined} title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 

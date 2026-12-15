@@ -9,6 +9,7 @@ import { storeReceivesCookChill } from "@/lib/orders/cook-chill";
 import { flagLateWithoutOrder } from "@/lib/orders/late-without-order";
 import { compareSectorNames } from "@/lib/format/sectors";
 import { orderUnitOf } from "@/lib/orders/units";
+import { sectorShownToStore } from "@/lib/stores/brand";
 import type { StoreDeliveryDay } from "@/lib/types/database.types";
 
 export type SentReport = {
@@ -64,6 +65,23 @@ export async function submitStockReport(
         .in("id", [...allowedProductIds])
         .eq("cook_chill", true);
       for (const p of cookChillProducts ?? []) blockedProductIds.add(p.id as string);
+    }
+  }
+
+  // Empório Café (Osório) não vende pão: o formulário já esconde o setor de pães; isto protege o envio
+  if (allowedProductIds.size > 0) {
+    const { data: unit } = await admin.from("production_units").select("id").eq("slug", "osorio-de-paiva").maybeSingle();
+    const { data: osorioRoutes } = unit ? await admin.from("delivery_routes").select("id").eq("unit_id", unit.id) : { data: [] };
+    if (!!store.route_id && (osorioRoutes ?? []).some((r) => r.id === store.route_id)) {
+      const { data: allowedProducts } = await admin.from("products").select("id, sector_id").in("id", [...allowedProductIds]);
+      const { data: allowedSectors } = await admin
+        .from("sectors")
+        .select("id, name")
+        .in("id", [...new Set((allowedProducts ?? []).map((p) => p.sector_id as string))]);
+      const sectorName = new Map((allowedSectors ?? []).map((x) => [x.id as string, x.name as string]));
+      for (const p of allowedProducts ?? []) {
+        if (!sectorShownToStore(store.name as string, sectorName.get(p.sector_id as string) ?? "Outros")) blockedProductIds.add(p.id as string);
+      }
     }
   }
 

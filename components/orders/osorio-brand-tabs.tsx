@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { BRAND_BUTTON, BRANDS, type Brand } from "@/lib/stores/brand";
+import { BRANDS, type Brand } from "@/lib/stores/brand";
 
 /** Pedidos Osório: uma aba por marca, cada uma com as suas lojas, rotas, prazos e romaneios. */
 export function OsorioBrandTabs({ active }: { active: Brand }) {
@@ -12,10 +12,8 @@ export function OsorioBrandTabs({ active }: { active: Brand }) {
           href={`/pedidos-osorio/${b.key}`}
           className={cn(
             "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-            active !== b.key && "text-neutral-600 hover:text-neutral-900"
+            active === b.key ? "bg-neutral-600 text-white" : "text-neutral-600 hover:text-neutral-900"
           )}
-          // cada marca na cor da sua logo (Pão: marrom e creme; Café: verde-oliva)
-          style={active === b.key ? { backgroundColor: BRAND_BUTTON[b.key].bg, color: BRAND_BUTTON[b.key].fg } : undefined}
         >
           Pedidos {b.label}
         </Link>

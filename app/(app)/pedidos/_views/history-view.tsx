@@ -78,7 +78,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Pedidos — histórico" subtitle="Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos." />
+      <PageHeader tone={ctx.brand ?? undefined} title="Pedidos — histórico" subtitle="Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos." />
 
       <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 

@@ -354,6 +354,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   return (
     <div className="space-y-6">
       <PageHeader
+        tone={ctx.brand ?? undefined}
         title="Pedidos — por dia"
         subtitle={
           ctx.bySector

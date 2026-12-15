@@ -96,6 +96,7 @@ export async function ResponsesView({
   return (
     <div className="space-y-4">
       <PageHeader
+        tone={ctx.brand ?? undefined}
         title="Respostas das lojas"
         subtitle={
           <>

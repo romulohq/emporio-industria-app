@@ -39,6 +39,23 @@ const TONES = {
     // as formas do canto, em tom de grafite
     circle: "!bg-[#353c4a]/60",
   },
+  // Pedidos Osório: cada marca no tom da sua logo (Empório do Pão: terracota; Empório Café: verde-oliva)
+  pao: {
+    gradient: "linear-gradient(100deg, #a65a2b 0%, #9c5226 60%, #944d23 100%)",
+    shadow: "shadow-[0_12px_28px_-10px_rgba(156,82,38,0.55)]",
+    text: "",
+    line: "bg-[#cf9e76]",
+    lineSize: "h-1",
+    circle: "",
+  },
+  cafe: {
+    gradient: "linear-gradient(100deg, #8d9275 0%, #858a6c 60%, #7e8365 100%)",
+    shadow: "shadow-[0_12px_28px_-10px_rgba(133,138,108,0.55)]",
+    text: "",
+    line: "bg-[#c4c7b6]",
+    lineSize: "h-1",
+    circle: "",
+  },
 } as const;
 
 /**

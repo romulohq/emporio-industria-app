@@ -18,11 +18,6 @@ export const CAFE_LIGHT = "#f4f1e8";
 
 /** Cor de destaque (aba ativa) de cada marca. */
 export const BRAND_ACCENT: Record<Brand, string> = { pao: PAO_RUST, cafe: CAFE_OLIVE };
-/** Cores do botão da marca na aba ativa: fundo e texto. */
-export const BRAND_BUTTON: Record<Brand, { bg: string; fg: string }> = {
-  pao: { bg: PAO_BROWN, fg: PAO_CREAM },
-  cafe: { bg: CAFE_OLIVE, fg: CAFE_LIGHT },
-};
 
 export const BRAND_LABEL: Record<Brand, string> = { pao: "Empório do Pão", cafe: "Empório Café" };
 
@@ -33,6 +28,14 @@ export function parseBrand(value: string | null | undefined): Brand | null {
 /** Café quando o nome começa com "EC"; qualquer outra loja é Empório do Pão. */
 export function storeBrandOf(name: string): Brand {
   return /^EC(\s|$)/i.test(name.trim()) ? "cafe" : "pao";
+}
+
+/** Setores do Osório que o Empório Café não vende: não aparecem no relato de estoque das lojas EC (o Café não vende pão). */
+const CAFE_HIDDEN_SECTORS = ["Pães"];
+
+/** O setor aparece no relato de estoque desta loja? (Osório: lojas EC não relatam pães.) */
+export function sectorShownToStore(storeName: string, sectorName: string): boolean {
+  return !(storeBrandOf(storeName) === "cafe" && CAFE_HIDDEN_SECTORS.includes(sectorName));
 }
 
 /** Rota com marca só aceita lojas da mesma marca (EC na rota do Café, EDP na rota do Pão); rota sem marca (Rui) aceita qualquer loja. */

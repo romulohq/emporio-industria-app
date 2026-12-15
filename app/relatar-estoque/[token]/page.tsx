@@ -7,6 +7,7 @@ import { formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { compareSectorNames } from "@/lib/format/sectors";
 import { orderUnitOf, OSORIO_ORDERS } from "@/lib/orders/units";
+import { sectorShownToStore } from "@/lib/stores/brand";
 import type { StoreDeliveryDay } from "@/lib/types/database.types";
 
 export default async function RelatarEstoquePage({
@@ -82,6 +83,8 @@ export default async function RelatarEstoquePage({
       continue;
     }
     const sectorName = sectorNameById[product.sector_id] ?? "Outros";
+    // Empório Café (Osório) não vende pão: o setor de pães não entra no relato dessas lojas
+    if (isOsorioStore && !sectorShownToStore(store.name, sectorName)) continue;
     const list = groupsMap.get(sectorName) ?? [];
     list.push({ id: product.id, name: product.name, unit: orderUnitOf(product) });
     groupsMap.set(sectorName, list);
