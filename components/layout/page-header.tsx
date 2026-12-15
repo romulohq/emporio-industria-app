@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Cores do cartão: roxo (padrão, o tom do Painel), verde (hortifrut), laranja (matérias-primas) ou grafite (Logística). */
+/** Cores do cartão: roxo (padrão, o tom do Painel), verde (hortifrut), laranja (matérias-primas) ou cinza (Logística). */
 const TONES = {
   purple: {
     gradient: "linear-gradient(100deg, #7c7df3 0%, #7461f4 62%, #7a60f5 100%)",
@@ -29,15 +29,14 @@ const TONES = {
     lineSize: "h-1",
     circle: "",
   },
-  // grafite escuro com divisória cinza fininha (Logística)
+  // cinza médio (suave, sem chamar atenção) com divisória cinza fininha (Logística)
   graphite: {
-    gradient: "linear-gradient(100deg, #20242d 0%, #272c36 60%, #2b313c 100%)",
-    shadow: "shadow-[0_12px_28px_-10px_rgba(32,36,45,0.55)]",
+    gradient: "linear-gradient(100deg, #6b7280 0%, #646b78 60%, #5f6673 100%)",
+    shadow: "shadow-[0_12px_28px_-10px_rgba(95,102,115,0.45)]",
     text: "",
     line: "bg-[#d1d5db]",
     lineSize: "h-px",
-    // as formas do canto, em tom de grafite
-    circle: "!bg-[#353c4a]/60",
+    circle: "",
   },
   // Pedidos Osório: cada marca no tom da sua logo (Empório do Pão: terracota; Empório Café: verde-oliva)
   pao: {

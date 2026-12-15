@@ -23,14 +23,16 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:1
   padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #view{width:100%}
 .wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-header{display:flex;align-items:center;gap:16px;position:relative;overflow:hidden;padding:24px 28px;border-radius:20px;color:#fff;
-  background:linear-gradient(135deg,#7c3aed 0%,#4f46e5 52%,#2563eb 100%);box-shadow:0 12px 28px -14px rgba(79,70,229,.6)}
-header::before,header::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.11);pointer-events:none}
-header::before{width:280px;height:280px;right:-70px;top:-120px}
-header::after{width:160px;height:160px;right:170px;bottom:-100px;background:rgba(255,255,255,.07)}
+/* cabeçalho no padrão das telas do sistema (mesmo cartão roxo, mesmas formas e divisória laranja) */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;position:relative;overflow:hidden;padding:20px 24px;border-radius:16px;color:#fff;
+  background-image:linear-gradient(100deg,#7c7df3 0%,#7461f4 62%,#7a60f5 100%);box-shadow:0 12px 28px -10px rgba(124,98,245,.55)}
+header::before,header::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+header::before{left:66%;top:50%;height:240%;aspect-ratio:1;transform:translateY(-50%);background:rgba(255,255,255,.12)}
+header::after{right:4%;bottom:-70%;height:120%;aspect-ratio:1;background:rgba(255,255,255,.07)}
 header>*{position:relative;z-index:1}
-h1{font-family:var(--f-display);font-size:clamp(22px,3.4vw,32px);line-height:1.1;margin:0;letter-spacing:-.02em;font-weight:800;color:#fff;text-wrap:balance}
-.sub{color:rgba(255,255,255,.85);margin:4px 0 0;font-size:13px}
+.hline{height:4px;border-radius:999px;background:#f97316;margin-top:-4px}
+h1{font-family:var(--f-display);font-size:24px;line-height:1.33;margin:0;letter-spacing:-.025em;font-weight:500;color:#fff;text-wrap:balance}
+.sub{color:rgba(255,255,255,.8);margin:4px 0 0;font-size:14px}
 h2{font-family:var(--f-display);font-size:16px;font-weight:700;margin:0 0 2px}
 h3{font-family:var(--f-display);font-size:14px;margin:0 0 6px}
 .hint{color:var(--muted);font-size:12px;margin:0 0 10px}
@@ -149,6 +151,7 @@ tr.off td{opacity:.6}
   <div><h1>Produtividade da Fábrica Congelados</h1>
   <p class="sub">Produção por setor e por produto, de junho em diante.</p></div>
 </header>
+<div class="hline" aria-hidden="true"></div>
 <div id="printmeta"></div>
 <nav class="tabs" id="tabs" aria-label="Setor"></nav>
 <div class="bar"><span class="lb">Período</span><div class="seg" id="s-m" role="group" aria-label="Período"></div><span class="lb" style="margin-left:10px">Valores</span><div class="seg" id="s-pd" role="group" aria-label="Valores"></div><button type="button" id="btn-ins" class="print-btn ins-btn" title="Lançar a produção de um dia" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Inserir produção</button><button type="button" id="btn-print" class="print-btn" title="Imprimir o que está na tela"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimir</button></div>
