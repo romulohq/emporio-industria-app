@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/layout/page-header";
-import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/get-session";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
@@ -25,9 +25,11 @@ export async function ResponsesView({
   ctx: OrdersContext;
   searchParams: Promise<{ store?: string }>;
 }) {
-  await requireAdmin();
+  // a tela é liberada pelo menu (layout); quem tem o menu vê o mesmo que o admin, então leitura pelo servidor.
+  // Excluir envios segue só para administradores.
+  const { profile } = await requireUser();
   const { store: storeFilter } = await searchParams;
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const scope = await loadUnitScope(supabase, ctx);
 
   const [{ data: allStores }, { data: products }, { data: sectors }] = await Promise.all([
@@ -101,13 +103,14 @@ export async function ResponsesView({
         subtitle={
           <>
             Últimos {MAX_SESSIONS} envios do formulário de estoque, um por loja/horário — clique em
-            &ldquo;Ver detalhes&rdquo; pra abrir os produtos daquele envio. Para apagar registros, marque os envios e use
-            &ldquo;Excluir selecionados&rdquo; (ou a lixeira da linha).
+            &ldquo;Ver detalhes&rdquo; pra abrir os produtos daquele envio.
+            {profile.is_admin &&
+              " Para apagar registros, marque os envios e use “Excluir selecionados” (ou a lixeira da linha)."}
           </>
         }
       />
 
-      <PedidosTabs isAdmin basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
+      <PedidosTabs basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       <div className="max-w-xs">
         <StoreFilter stores={stores} value={storeFilter ?? ""} basePath={ctx.basePath} />
@@ -120,6 +123,7 @@ export async function ResponsesView({
           createdAt: formatDateTime(session.createdAt),
           items: session.items,
         }))}
+        canDelete={profile.is_admin}
       />
     </div>
   );

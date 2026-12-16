@@ -14,7 +14,7 @@ export type ResponseSession = {
 };
 
 /** The list of store submissions, with row selection and deleting one or many at once. */
-export function ResponsesTable({ sessions }: { sessions: ResponseSession[] }) {
+export function ResponsesTable({ sessions, canDelete = true }: { sessions: ResponseSession[]; canDelete?: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function ResponsesTable({ sessions }: { sessions: ResponseSession[] }) {
 
   return (
     <div className="space-y-3">
-      {selected.size > 0 && (
+      {canDelete && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-orange-200 bg-orange-50 px-4 py-2 text-sm">
           <span className="font-medium text-orange-900">
             {selected.size} {selected.size === 1 ? "envio selecionado" : "envios selecionados"}
@@ -86,16 +86,18 @@ export function ResponsesTable({ sessions }: { sessions: ResponseSession[] }) {
         <table className="w-full text-left text-sm">
           <thead className="bg-neutral-50 text-xs uppercase text-neutral-500">
             <tr>
-              <th className="w-10 px-4 py-2">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleAll}
-                  disabled={sessions.length === 0}
-                  aria-label="Selecionar todos os envios"
-                  className="h-4 w-4 cursor-pointer accent-orange-600"
-                />
-              </th>
+              {canDelete && (
+                <th className="w-10 px-4 py-2">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    disabled={sessions.length === 0}
+                    aria-label="Selecionar todos os envios"
+                    className="h-4 w-4 cursor-pointer accent-orange-600"
+                  />
+                </th>
+              )}
               <th className="px-4 py-2">Data/hora</th>
               <th className="px-4 py-2">Loja</th>
               <th className="px-4 py-2">Itens</th>
@@ -113,6 +115,7 @@ export function ResponsesTable({ sessions }: { sessions: ResponseSession[] }) {
                 onToggleSelected={() => toggle(session.submissionId)}
                 onDelete={() => remove([session.submissionId], `${session.storeName} (${session.createdAt})`)}
                 busy={pending}
+                canDelete={canDelete}
               />
             ))}
             {sessions.length === 0 && (

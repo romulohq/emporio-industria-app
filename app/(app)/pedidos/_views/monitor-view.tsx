@@ -37,7 +37,7 @@ const STATUS_CONFIG: Record<SendMonitorStatus, { dot: string; label: (e: Monitor
 };
 
 export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
-  const { profile } = await requireUser();
+  await requireUser();
   // Osório: quem não enviou continua na lista até a entrega, porque os pedidos a separar seguem com o último pedido dele
   const entries = await getTodaySendMonitor(await loadUnitScope(createAdminClient(), ctx), { untilDelivery: !ctx.bySector });
 
@@ -62,7 +62,7 @@ export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
     <div className="space-y-4">
       <PageHeader tone={ctx.brand ?? undefined} title={ctx.title} subtitle={ctx.bySector ? "Unidade Rui Barbosa" : "Fábrica Osório de Paiva — congelados"} />
 
-      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
+      <PedidosTabs basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       <div>
         <h2 className="text-lg font-bold text-neutral-900">Envios de hoje</h2>

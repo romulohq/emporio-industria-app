@@ -70,6 +70,9 @@ const SEND_STATE_LEGEND = [
 export async function DayView({ ctx }: { ctx: OrdersContext }) {
   const { profile } = await requireUser();
   const supabase = await createClient();
+  // lojas, dias de entrega e envios só são legíveis por admin (RLS); a tela é liberada por menu e quem tem o menu vê o
+  // mesmo que o admin. Produtos, setores e ordens seguem com o acesso de quem está logado.
+  const reader = createAdminClient();
 
   const todayISO = fortalezaDateISO();
 
@@ -86,7 +89,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   ]);
 
   // only the orders of this screen's unit (its sectors) and, below, only its stores
-  const scope = await loadUnitScope(supabase, ctx);
+  const scope = await loadUnitScope(reader, ctx);
   const allOrders = (rawOrders ?? []).filter((o) => scope.sectorIds.has(o.sector_id));
 
   const orderIds = allOrders.map((o) => o.id);
@@ -110,7 +113,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   // contributions built from an earlier cycle's report (store didn't send for this delivery)
   const contributionReportIds = [...new Set((contributions ?? []).map((c) => c.report_id).filter(Boolean))] as string[];
   const { data: contributionReports } = contributionReportIds.length
-    ? await supabase.from("store_stock_reports").select("id, delivery_date, created_at").in("id", contributionReportIds)
+    ? await reader.from("store_stock_reports").select("id, delivery_date, created_at").in("id", contributionReportIds)
     : { data: [] as Pick<StoreStockReport, "id" | "delivery_date" | "created_at">[] };
   const reportById = new Map(
     ((contributionReports ?? []) as Pick<StoreStockReport, "id" | "delivery_date" | "created_at">[]).map((r) => [r.id, r])
@@ -118,7 +121,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
 
   const storeIds = [...new Set((contributions ?? []).map((c) => c.store_id))];
   const { data: stores } = storeIds.length
-    ? await supabase.from("stores").select("*").in("id", storeIds)
+    ? await reader.from("stores").select("*").in("id", storeIds)
     : { data: [] as Store[] };
 
   const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
@@ -184,11 +187,11 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   // every row of every report (about 70 per send): read in pages, a single request stops at 1000 rows
   const [{ data: allDeliveryDays }, cycleReports] = await Promise.all([
     weekdaysNeeded.length
-      ? supabase.from("store_delivery_days").select("*").in("weekday", weekdaysNeeded)
+      ? reader.from("store_delivery_days").select("*").in("weekday", weekdaysNeeded)
       : Promise.resolve({ data: [] as StoreDeliveryDay[] }),
     checkDates.length
       ? fetchAll<CycleReport>((from, to) =>
-          supabase
+          reader
             .from("store_stock_reports")
             .select("id, store_id, delivery_date, created_at, late_for_order_id, late_without_order, late_acknowledged")
             .in("delivery_date", checkDates)
@@ -237,7 +240,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   const allScheduledStoreIds = new Set<string>();
   for (const ids of scheduledStoreIdsByDate.values()) for (const id of ids) allScheduledStoreIds.add(id);
   const { data: allStoresForMissing } = allScheduledStoreIds.size
-    ? await supabase.from("stores").select("id, name").in("id", [...allScheduledStoreIds])
+    ? await reader.from("stores").select("id, name").in("id", [...allScheduledStoreIds])
     : { data: [] as { id: string; name: string }[] };
   const storeNameById = Object.fromEntries((allStoresForMissing ?? []).map((s) => [s.id, s.name]));
 
@@ -364,7 +367,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
         actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} brand={ctx.brand} /> : undefined}
       />
 
-      <PedidosTabs isAdmin={profile.is_admin} basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
+      <PedidosTabs basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
 
       {lateStores.length > 0 && (
         <>
