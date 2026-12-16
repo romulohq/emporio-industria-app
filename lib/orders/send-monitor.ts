@@ -1,5 +1,4 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { classifyCycleReports, type CycleReportLike } from "@/lib/orders/classify-send";
 import { sendDeadlineDateForDelivery, sendDeadlineForDelivery, SEND_DEADLINE_TIME } from "@/lib/delivery-schedule";
@@ -49,7 +48,9 @@ export async function getTodaySendMonitor(
  * until the day before that delivery, because the production order is running on its last (old) order.
  */
 async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry[]> {
-  const supabase = await createClient();
+  // os envios das lojas só são legíveis por administradores (RLS), mas o Monitor é liberado por menu: lê pelo servidor,
+  // para quem não é admin ver o mesmo que o admin (senão toda loja aparece como "sem enviar")
+  const supabase = createAdminClient();
   const now = new Date();
   const todayISO = fortalezaDateISO();
   const yesterdayISO = addDaysISO(todayISO, -1);

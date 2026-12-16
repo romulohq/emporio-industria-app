@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
 import { Check, ChevronRight, Clock, Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth/get-session";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { scopeOrdersToBrand } from "@/lib/orders/brand-scope";
@@ -20,7 +21,10 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
 
   const todayISO = fortalezaDateISO();
   // only the orders of this screen's unit (the 500-order cap must not be spent on the other unit)
-  const scope = await loadUnitScope(supabase, ctx);
+  // Osório: as lojas e os envios das lojas só são legíveis por administradores (RLS); a tela já é liberada por menu,
+  // então quem tem acesso a Pedidos Osório lê esses dados pelo servidor (o Rui segue com o acesso de quem está logado)
+  const reader = ctx.bySector ? supabase : createAdminClient();
+  const scope = await loadUnitScope(reader, ctx);
 
   const [{ data: orders }, { data: sectors }, { data: products }] = await Promise.all([
     supabase
@@ -48,7 +52,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
 
   const storeIds = [...new Set((contributions ?? []).map((c) => c.store_id))];
   const { data: stores } = storeIds.length
-    ? await supabase.from("stores").select("*").in("id", storeIds)
+    ? await reader.from("stores").select("*").in("id", storeIds)
     : { data: [] as Store[] };
 
   const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
@@ -81,11 +85,11 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
   const sendHistory: Map<string, DaySendHistory> = ctx.bySector
     ? new Map()
     : await loadDaySendHistory(
-        supabase,
+        reader,
         dateEntries.map(([date]) => date),
         scope.storeIds,
         Object.fromEntries(
-          ((await supabase.from("stores").select("id, name").in("id", [...scope.storeIds])).data ?? []).map((st) => [st.id as string, st.name as string])
+          ((await reader.from("stores").select("id, name").in("id", [...scope.storeIds])).data ?? []).map((st) => [st.id as string, st.name as string])
         ),
         (() => {
           const byDate = new Map<string, Set<string>>();

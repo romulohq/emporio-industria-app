@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { requireUser } from "@/lib/auth/get-session";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { loadUnitScope } from "@/lib/orders/unit-scope";
 import type { OrdersContext } from "@/lib/orders/units";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
@@ -39,7 +39,7 @@ const STATUS_CONFIG: Record<SendMonitorStatus, { dot: string; label: (e: Monitor
 export async function MonitorView({ ctx }: { ctx: OrdersContext }) {
   const { profile } = await requireUser();
   // Osório: quem não enviou continua na lista até a entrega, porque os pedidos a separar seguem com o último pedido dele
-  const entries = await getTodaySendMonitor(await loadUnitScope(await createClient(), ctx), { untilDelivery: !ctx.bySector });
+  const entries = await getTodaySendMonitor(await loadUnitScope(createAdminClient(), ctx), { untilDelivery: !ctx.bySector });
 
   const counts = {
     on_time: entries.filter((e) => e.status === "on_time").length,
