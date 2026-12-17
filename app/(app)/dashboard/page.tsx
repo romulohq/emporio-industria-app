@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/auth/get-session";
 import { Card, CardContent, CardHeader, CardIcon, CardTitle } from "@/components/ui/card";
 import { DashboardGrid } from "@/components/dashboard/dashboard-grid";
 import { RemindersCard } from "@/components/dashboard/reminders-card";
+import { MaterialsAlertsCard } from "@/components/dashboard/materials-alerts-card";
+import { allowedCompras, allowedMenus } from "@/lib/nav/menu";
 import { CoverageBar } from "@/components/stock/coverage-bar";
 import { getOsorioCatalog } from "@/lib/stock/osorio";
 import { coverageOf } from "@/lib/stock/coverage";
@@ -102,6 +104,8 @@ export default async function DashboardPage() {
   })).filter((s) => s.rows.length > 0);
 
   const holidays = upcomingHolidays(todayISO, 4);
+  const showMaterialsAlerts =
+    allowedMenus(profile.menu_access).includes("compras") && allowedCompras(profile.menu_access, profile.is_admin).includes("compras-materias");
 
   const todayRaw = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -137,6 +141,8 @@ export default async function DashboardPage() {
 
       <DashboardGrid
         cards={[
+          // só aparece para quem tem a parte de Matérias-primas no Compras (a mesma regra do menu)
+          ...(showMaterialsAlerts ? [{ id: "materias", node: <MaterialsAlertsCard /> }] : []),
           {
             id: "pao",
             node: (
