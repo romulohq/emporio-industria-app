@@ -19,6 +19,19 @@ export const CAFE_LIGHT = "#f4f1e8";
 /** Cor de destaque (aba ativa) de cada marca. */
 export const BRAND_ACCENT: Record<Brand, string> = { pao: PAO_RUST, cafe: CAFE_OLIVE };
 
+/** Cores das folhas impressas de cada marca: principal (logo, linhas), escura (textos), linha das tabelas, fundo suave do cabeçalho e dos grupos. */
+export const SHEET_THEME: Record<Brand, { main: string; dark: string; line: string; soft: string; group: string }> = {
+  pao: { main: PAO_RUST, dark: "#3e2417", line: PAO_TAN, soft: "#f6efe7", group: PAO_CREAM },
+  cafe: { main: CAFE_OLIVE, dark: "#565b42", line: "#c4c7b6", soft: CAFE_LIGHT, group: "#e1e3d6" },
+};
+
+/** Variáveis de cor da folha impressa da marca (sem marca, as folhas ficam no roxo do sistema, que é o valor de reserva). */
+export function sheetVars(brand: Brand | null | undefined): Record<string, string> | undefined {
+  if (!brand) return undefined;
+  const t = SHEET_THEME[brand];
+  return { "--sheet-main": t.main, "--sheet-line": t.line, "--sheet-soft": t.soft, "--sheet-soft-line": t.group };
+}
+
 export const BRAND_LABEL: Record<Brand, string> = { pao: "Empório do Pão", cafe: "Empório Café" };
 
 export function parseBrand(value: string | null | undefined): Brand | null {

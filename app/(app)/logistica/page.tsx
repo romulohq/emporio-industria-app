@@ -1,6 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MapPin } from "lucide-react";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
+import { TripTimeline } from "@/components/logistics/trip-timeline";
+import { buildTimeline } from "@/lib/logistics/timeline";
 import {
   DriverAvatar,
   driverAccent,
@@ -236,6 +238,10 @@ function TripCard({
   const average = averageStayMinutes(stops);
   const look = driver ? (lookOf.get(driver.id) ?? 0) : null;
   const accent = driverAccent(look);
+  // a linha do tempo do dia usa todas as paradas da viagem e aparece uma vez por motorista
+  const timeline = showLocation
+    ? buildTimeline({ startedAt: data.trip.started_at, stops: data.stops, nowMs, positionAt: position?.recorded_at ?? null })
+    : null;
 
   // deu a partida no app mas ainda não marcou nenhuma loja
   const left =
@@ -335,6 +341,8 @@ function TripCard({
           </p>
         </div>
       </div>
+
+      {timeline && <TripTimeline timeline={timeline} />}
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-b-2xl border-t border-neutral-200 bg-neutral-200 sm:grid-cols-4">
         <Stat label="Lojas entregues" value={String(counts.delivered)} />

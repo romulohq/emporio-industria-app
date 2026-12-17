@@ -4,9 +4,10 @@ import { RouteForm } from "@/components/admin/route-form";
 import { UnitFilter } from "@/components/orders/unit-filter";
 import { WeeklyScheduleEditor } from "@/components/admin/weekly-schedule-editor";
 import { saveUnitSchedule } from "./actions";
-import { BRAND_ACCENT, BRANDS, parseBrand } from "@/lib/stores/brand";
+import { BRAND_ACCENT, BRANDS, SHEET_THEME, parseBrand, sheetVars } from "@/lib/stores/brand";
+import { FabriBrandLogo } from "@/components/layout/fabri-brand-logo";
+import { BrandWordmark } from "@/components/layout/brand-wordmark";
 import Link from "next/link";
-import Image from "next/image";
 import { formatBrDate, fortalezaDateISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type {
@@ -43,6 +44,8 @@ export default async function RotasPage({
   const unitRouteIds = new Set(
     routesList.filter((r) => r.unit_id === activeUnit?.id && (!activeBrand || r.brand === activeBrand)).map((r) => r.id)
   );
+  // a folha impressa: Osório usa a marca da aba; Rui mistura as duas marcas, então fica na paleta do Empório do Pão e as lojas EC saem na cor do Café
+  const printBrand = activeBrand ?? "pao";
   const unitStores = storesList.filter((s) => unitRouteIds.has(s.route_id));
   const storeIds = unitStores.map((s) => s.id);
 
@@ -78,16 +81,28 @@ export default async function RotasPage({
         </div>
       )}
 
-      <div>
+      {/* Osório: a folha impressa usa as cores da marca da aba (Empório do Pão em marrom, Empório Café em verde-oliva) */}
+      <div style={sheetVars(printBrand)}>
         {/* cabeçalho da folha impressa: marca Fabri, o que é a folha e de qual rota */}
-        <header className="mb-4 hidden items-center justify-between pb-3 print:flex" style={{ borderBottom: "0.5mm solid #6b5be6" }}>
-          <Image src="/fabri-logo.png" alt="Fabri — sistema de gestão" width={1060} height={236} className="h-[9mm] w-auto" />
-          <div className="text-right">
-            <h1 className="text-[5mm] font-semibold leading-tight text-neutral-900">Rotas de entrega</h1>
+        <header className={cn("mb-4 hidden items-center pb-3 print:grid", activeBrand ? "grid-cols-[1fr_auto_1fr]" : "justify-between print:flex")} style={{ borderBottom: "0.5mm solid var(--sheet-main, #6b5be6)" }}>
+          <FabriBrandLogo brand={printBrand} heightMm={9} />
+          <div className={activeBrand ? "text-center" : "text-right"}>
+            <h1 className="text-[5mm] font-semibold leading-tight text-neutral-900" style={{ color: SHEET_THEME[printBrand].dark }}>Rotas de entrega</h1>
             <p className="text-[3.2mm] text-[#6b7390]">
               {[activeUnit?.name, activeBrand ? BRANDS.find((b) => b.key === activeBrand)?.label : null].filter(Boolean).join(" · ")}
             </p>
+            {!activeBrand && (
+              <p className="mt-0.5 flex items-center justify-end gap-3 text-[2.8mm] text-[#6b7390]">
+                <span className="flex items-center gap-1"><span className="inline-block h-[2.4mm] w-[2.4mm] rounded-sm [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" style={{ backgroundColor: SHEET_THEME.pao.main }} />Empório do Pão</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-[2.4mm] w-[2.4mm] rounded-sm [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" style={{ backgroundColor: SHEET_THEME.cafe.main }} />Empório Café</span>
+              </p>
+            )}
           </div>
+          {activeBrand && (
+            <div className="justify-self-end">
+              <BrandWordmark brand={activeBrand} heightMm={13} />
+            </div>
+          )}
         </header>
         <h2 className="mb-2 text-sm font-semibold text-neutral-900 print:hidden">
           Dias de entrega

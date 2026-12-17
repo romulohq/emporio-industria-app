@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { WEEKDAY_ORDER, WEEKDAY_LABELS, PERIOD_LABELS, PERIOD_ORDER } from "@/lib/format/labels";
 import type { DeliveryPeriod, Weekday } from "@/lib/types/database.types";
+import { storeBrandOf } from "@/lib/stores/brand";
 import type { ScheduleEntry } from "@/lib/validations/delivery-schedule";
 
 type StoreOption = { id: string; name: string };
@@ -227,14 +228,14 @@ export function WeeklyScheduleEditor({
             const available = stores.filter((s) => !assignedIds.has(s.id));
 
             return (
-              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-h-[120mm] print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[#d9d5f7]">
-                <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[#6b5be6] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-h-[120mm] print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[var(--sheet-line,#d9d5f7)]">
+                <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[var(--sheet-main,#6b5be6)] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
                   {WEEKDAY_LABELS[day]}
                 </div>
 
                 {PERIOD_ORDER.map((period) => (
                   <div key={period}>
-                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 print:border-[#e6e3fa] print:bg-[#f3f1fd] print:py-[0.8mm] print:text-[2.4mm] print:text-[#6b5be6] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 print:border-[var(--sheet-soft-line,#e6e3fa)] print:bg-[var(--sheet-soft,#f3f1fd)] print:py-[0.8mm] print:text-[2.4mm] print:text-[var(--sheet-main,#6b5be6)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
                       {PERIOD_LABELS[period]}
                     </div>
                     <ul className="divide-y divide-neutral-100">
@@ -242,7 +243,11 @@ export function WeeklyScheduleEditor({
                         const rowKey = `${day}:${period}:${storeId}`;
                         const isOpen = openRow === rowKey;
                         return (
-                          <li key={storeId} className="relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm]">
+                          <li
+                            key={storeId}
+                            // Rui mistura as duas marcas: na folha impressa as lojas do Café saem com a faixa e o fundo do verde-oliva
+                            className={`relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm] ${!brand && storeBrandOf(storeName(storeId)) === "cafe" ? "print:border-l-[1mm] print:border-l-[#858a6c] print:bg-[#f4f1e8] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : ""}`}
+                          >
                             <span className="truncate print:overflow-visible print:whitespace-normal print:leading-tight">{storeName(storeId)}</span>
                             {cookChillEnabled && (
                             <button
@@ -310,7 +315,7 @@ export function WeeklyScheduleEditor({
                         );
                       })}
                       {week[day][period].length === 0 && (
-                        <li className="px-2 py-1.5 text-center text-xs text-neutral-400 print:py-[1mm] print:text-[#c9c4f5]">—</li>
+                        <li className="px-2 py-1.5 text-center text-xs text-neutral-400 print:py-[1mm] print:text-[var(--sheet-line,#c9c4f5)]">—</li>
                       )}
                     </ul>
                   </div>
