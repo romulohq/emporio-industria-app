@@ -68,7 +68,7 @@ const SEND_STATE_LEGEND = [
 ] as const;
 
 export async function DayView({ ctx }: { ctx: OrdersContext }) {
-  const { profile } = await requireUser();
+  await requireUser();
   const supabase = await createClient();
   // lojas, dias de entrega e envios só são legíveis por admin (RLS); a tela é liberada por menu e quem tem o menu vê o
   // mesmo que o admin. Produtos, setores e ordens seguem com o acesso de quem está logado.
@@ -137,7 +137,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
 
   // admins get a per-store report history so they can pick an older one manually
   const historyByStoreProduct = new Map<string, ContributionHistoryItem[]>();
-  if (profile.is_admin && storeIds.length) {
+  if (storeIds.length) {
     const productIds = [...new Set((orders ?? []).map((o) => o.product_id))];
     const { data: reports } = await supabase
       .from("store_stock_reports")
@@ -158,7 +158,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   }
 
   // admins get a grouped inbox of late reports for stragglers that missed an already-generated order
-  const lateStores = profile.is_admin ? groupLateReportsByStore(await getUndecidedLateReports(scope)) : [];
+  const lateStores = groupLateReportsByStore(await getUndecidedLateReports(scope));
   const lateCount = lateStores.length;
 
   // delivery_date -> sector -> orders
@@ -364,7 +364,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
             ? "Gerado automaticamente a partir do estoque relatado pelas lojas da Unidade Rui Barbosa, considerando o dia de entrega cadastrado de cada loja."
             : "Gerado automaticamente a partir do estoque de congelados relatado pelas lojas, em pacotes, considerando o dia de entrega cadastrado de cada loja."
         }
-        actions={profile.is_admin ? <UpdateOrdersButton lateCount={lateCount} unit={ctx.key} brand={ctx.brand} /> : undefined}
+        actions={<UpdateOrdersButton lateCount={lateCount} unit={ctx.key} brand={ctx.brand} />}
       />
 
       <PedidosTabs basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
@@ -564,7 +564,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
                                     pedido de {row.oldReportDate}
                                   </span>
                                 )}
-                                {profile.is_admin && product && row.contribution && (
+                                {product && row.contribution && (
                                   <ContributionMenu
                                     orderId={order.id}
                                     storeId={row.storeId}

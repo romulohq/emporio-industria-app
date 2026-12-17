@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth/get-session";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrdersAccess } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateDayOrders } from "@/lib/orders/generate-day-orders";
 import { regenerateSectorDayOrder } from "@/lib/orders/regenerate-day-order";
@@ -39,8 +38,9 @@ export async function updateDayOrders(
   unit: "rui" | "osorio" = "rui",
   brand?: string
 ): Promise<{ ok?: boolean; error?: string; movedProducts?: number }> {
-  const { userId } = await requireAdmin();
-  const supabase = await createClient();
+  const { userId } = await requireOrdersAccess(unit);
+  // lojas, envios e decisões só o admin lê/grava pelo acesso de quem está logado (RLS): quem tem o menu usa o servidor
+  const supabase = createAdminClient();
   // the late reports accepted here are only those of the stores of the screen that asked
   const osorioBrand = unit === "osorio" ? parseBrand(brand) : null;
   const scope = await loadUnitScope(supabase, unit === "osorio" ? (osorioBrand ? osorioOrdersFor(osorioBrand) : OSORIO_ORDERS) : RUI_ORDERS);
@@ -114,7 +114,7 @@ export async function updateDayOrders(
 
 /** Pins a store's contribution to a specific past report instead of its latest one. */
 export async function setManualContribution(formData: FormData) {
-  await requireAdmin();
+  await requireOrdersAccess();
 
   const parsed = manualContributionSchema.safeParse({
     order_id: formData.get("order_id"),
@@ -158,7 +158,7 @@ export async function setManualContribution(formData: FormData) {
 
 /** Reverts a store's contribution back to following its latest report automatically. */
 export async function clearManualContribution(formData: FormData) {
-  await requireAdmin();
+  await requireOrdersAccess();
 
   const parsed = clearContributionSchema.safeParse({
     order_id: formData.get("order_id"),
@@ -226,7 +226,7 @@ export async function clearManualContribution(formData: FormData) {
 
 /** "Não considerar o pedido": keeps the current order and keeps this store's late report out of every future regeneration. */
 export async function dismissLateStore(formData: FormData) {
-  const { userId } = await requireAdmin();
+  const { userId } = await requireOrdersAccess();
   const parsed = lateStoreSchema.safeParse({
     store_id: formData.get("store_id"),
     delivery_date: formData.get("delivery_date"),
@@ -238,7 +238,7 @@ export async function dismissLateStore(formData: FormData) {
   );
   if (rows.length === 0) return;
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   await supabase.from("late_report_decisions").insert(
     rows.map((r) => ({
       report_id: r.reportId,
@@ -263,7 +263,7 @@ export async function dismissLateStore(formData: FormData) {
  * late reports stay out until they are decided themselves.
  */
 export async function includeLateStore(formData: FormData) {
-  const { userId } = await requireAdmin();
+  const { userId } = await requireOrdersAccess();
   const parsed = lateStoreSchema.safeParse({
     store_id: formData.get("store_id"),
     delivery_date: formData.get("delivery_date"),
@@ -276,7 +276,7 @@ export async function includeLateStore(formData: FormData) {
   );
   if (mine.length === 0) return;
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const sectorIds = [...new Set(mine.map((r) => r.sectorId))];
 
   for (const sectorId of sectorIds) {

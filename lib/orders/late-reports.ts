@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { sendDeadlineForDelivery } from "@/lib/delivery-schedule";
 import { fortalezaDateISO } from "@/lib/dates";
 import type { Product, Sector, Store, StoreStockReport } from "@/lib/types/database.types";
@@ -25,7 +25,8 @@ export type LateReportRow = {
  * arrived, that order has moved to Histórico and re-litigating it no longer helps).
  */
 export async function getUndecidedLateReports(scope?: { storeIds: Set<string> }): Promise<LateReportRow[]> {
-  const supabase = await createClient();
+  // lido pelo servidor: envios e lojas só o admin lê (RLS), e quem tem o menu de Pedidos vê o mesmo que o admin
+  const supabase = createAdminClient();
   const { data: late } = await supabase
     .from("store_stock_reports")
     .select("*")

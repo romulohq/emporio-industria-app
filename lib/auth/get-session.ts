@@ -67,6 +67,19 @@ export async function requireAreaAccess(key: AreaKey): Promise<SessionContext> {
   redirect("/dashboard");
 }
 
+/**
+ * Ações sobre os pedidos (atualizar ordem, aprovar pedido atrasado, ajustar o pedido de uma loja): administradores
+ * ou quem tem o menu de Pedidos da unidade (Rui: "pedidos"; Osório: "pedidos-osorio"). Sem a unidade, vale qualquer um dos dois.
+ */
+export async function requireOrdersAccess(unit?: "rui" | "osorio"): Promise<SessionContext> {
+  const session = await requireUser();
+  if (session.profile.is_admin) return session;
+  const allowed = allowedMenus(session.profile.menu_access);
+  const ok = unit === "rui" ? allowed.includes("pedidos") : unit === "osorio" ? allowed.includes("pedidos-osorio") : allowed.includes("pedidos") || allowed.includes("pedidos-osorio");
+  if (ok) return session;
+  redirect("/dashboard");
+}
+
 export async function requireAdmin(): Promise<SessionContext> {
   const session = await requireUser();
   if (!session.profile.is_admin) {
