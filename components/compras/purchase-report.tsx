@@ -39,7 +39,7 @@ const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigit
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-type Filter = "all" | "low" | "flagged" | "order" | "hidden";
+type Filter = "all" | "low" | "flagged" | "hidden" | "order";
 type Sort = "setor" | "nome" | "estoque" | "fornecedor";
 type Patch = Partial<DraftRow>;
 
@@ -108,23 +108,21 @@ export function PurchaseReport({
 
   // --- números da barra de progresso ---
   const progress = useMemo(() => orderProgress(rows.map((r) => draftOf(r.id))), [rows, drafts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hiddenCount = useMemo(() => rows.filter((r) => (drafts[r.id] ?? EMPTY).hidden).length, [rows, drafts]);
+  const isLow = (r: ReportRow) => r.stock !== null && r.min > 0 && r.stock < r.min;
   const counts = useMemo(() => {
     let low = 0;
     let flagged = 0;
-    let hidden = 0;
     let order = 0;
     for (const r of rows) {
       const d = drafts[r.id] ?? EMPTY;
-      if (d.hidden) {
-        hidden += 1;
-        continue;
-      }
-      if (r.stock !== null && r.min > 0 && r.stock < r.min) low += 1;
+      if (d.hidden) continue;
+      if (isLow(r)) low += 1;
       if (d.flagged) flagged += 1;
       if (inOrder(d)) order += 1;
     }
-    return { all: rows.length - hidden, low, flagged, order, hidden };
-  }, [rows, drafts]);
+    return { all: rows.length - hiddenCount, low, flagged, order, hidden: hiddenCount };
+  }, [rows, drafts, hiddenCount]);
 
   // --- lista visível: filtro, pesquisa e classificação ---
   const needle = fold(query.trim());
@@ -133,7 +131,7 @@ export function PurchaseReport({
       const d = drafts[r.id] ?? EMPTY;
       if (filter === "hidden") return d.hidden;
       if (d.hidden) return false;
-      if (filter === "low" && !(r.stock !== null && r.min > 0 && r.stock < r.min)) return false;
+      if (filter === "low" && !isLow(r)) return false;
       if (filter === "flagged" && !d.flagged) return false;
       if (filter === "order" && !inOrder(d)) return false;
       return !needle || fold(r.name).includes(needle);
@@ -251,18 +249,14 @@ export function PurchaseReport({
     router.push("/compras/materias-primas/recebimento");
   }
 
-  const chip = (key: Filter, label: string, n: number) => (
-    <button
-      key={key}
-      type="button"
-      onClick={() => setFilter(key)}
-      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-        filter === key ? "border-orange-500 bg-orange-50 font-semibold text-orange-700" : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
-      }`}
-    >
-      {label} <span className="tabular-nums text-neutral-400">{n}</span>
-    </button>
-  );
+  // filtros em controle segmentado: discreto, com a contagem em cinza ao lado do nome
+  const FILTERS: { key: Filter; label: string }[] = [
+    { key: "all", label: "Todos" },
+    { key: "low", label: "Abaixo do mínimo" },
+    { key: "flagged", label: "Marcados" },
+    { key: "hidden", label: "Ocultos" },
+    { key: "order", label: "No pedido" },
+  ];
 
   return (
     <div className="space-y-3">
@@ -316,11 +310,22 @@ export function PurchaseReport({
 
       {/* filtros, pesquisa e classificação */}
       <div className="flex flex-wrap items-center gap-2">
-        {chip("all", "Todos", counts.all)}
-        {chip("low", "Abaixo do mínimo", counts.low)}
-        {chip("flagged", "Marcados", counts.flagged)}
-        {chip("order", "No pedido", counts.order)}
-        {chip("hidden", "Ocultos", counts.hidden)}
+        <div role="group" aria-label="Filtrar itens" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
+          {FILTERS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              aria-pressed={filter === key}
+              className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors ${
+                filter === key ? "bg-white font-semibold text-neutral-900 shadow-sm" : "font-medium text-neutral-500 hover:text-neutral-800"
+              }`}
+            >
+              {label}
+              <span className={`ml-1.5 text-xs tabular-nums ${filter === key ? "text-orange-600" : "text-neutral-400"}`}>{counts[key]}</span>
+            </button>
+          ))}
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />

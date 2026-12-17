@@ -179,17 +179,17 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
       ) : groups.length === 0 ? (
         <p className="rounded-xl border border-dashed border-neutral-300 bg-white p-6 text-center text-sm text-neutral-500">Nenhum item neste filtro.</p>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
           {groups.map((g) => {
             const info = g.supplierId ? infoOf.get(g.supplierId) : undefined;
             const pendingIds = g.items.filter((i) => i.status === "aguardando").map((i) => i.id);
             const done = g.items.filter((i) => i.status !== "aguardando").length;
             const lateCount = g.items.filter((i) => isLate(i, today)).length;
             return (
-              <section key={g.supplierId ?? g.supplierName} className={`overflow-hidden rounded-xl border bg-white ${lateCount > 0 ? "border-red-300" : "border-neutral-200"}`}>
-                <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-100 bg-neutral-50/70 px-3 py-2.5">
+              <section key={g.supplierId ?? g.supplierName} className="border-b border-neutral-200 last:border-b-0">
+                <header className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2.5 ${lateCount > 0 ? "border-red-200 bg-red-50" : "border-neutral-200 bg-neutral-100"}`}>
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-semibold uppercase tracking-wide text-neutral-800">{g.supplierName}</h3>
+                    <h3 className="truncate text-sm font-bold uppercase tracking-wide text-neutral-800">{g.supplierName}</h3>
                     {info && (info.contact || info.phone) && (
                       <p className="flex items-center gap-1 text-xs text-neutral-500">
                         <Phone className="h-3 w-3" />
@@ -216,8 +216,11 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                   {g.items.map((i) => {
                     const late = daysLate(i, today);
                     return (
-                      <li key={i.id} className={`flex items-center gap-2 border-b border-neutral-100 px-3 py-2 last:border-b-0 ${late > 0 ? "bg-red-50/40" : ""}`}>
-                        <div className="min-w-0 flex-1">
+                      <li
+                        key={i.id}
+                        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-3 py-2 last:border-b-0 md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] ${late > 0 ? "bg-red-50/40" : ""}`}
+                      >
+                        <div className="min-w-0 flex-1 md:flex-none">
                           <p className="truncate text-sm font-medium text-neutral-900">{i.name}</p>
                           <p className="flex flex-wrap items-center gap-x-2 text-xs text-neutral-500">
                             <span className="tabular-nums">{qtyLabel(i.quantity, i.unit)}</span>
@@ -229,9 +232,13 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                                 {late > 0 ? `${late} ${late === 1 ? "dia" : "dias"} de atraso · previsto ${dayLabel(dueDate(i))}` : `previsto ${dayLabel(dueDate(i))}`}
                               </span>
                             )}
-                            {i.note && <span className="truncate italic">“{i.note}”</span>}
                           </p>
                         </div>
+                        <NoteInput
+                          item={i}
+                          onSaved={(note) => setLocal((cur) => cur.map((x) => (x.id === i.id ? { ...x, note } : x)))}
+                          onError={setError}
+                        />
                         <select
                           value={i.status}
                           onChange={(e) => setStatus([i.id], e.target.value as PurchaseStatus)}
@@ -244,7 +251,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             </option>
                           ))}
                         </select>
-                        <button type="button" onClick={() => setEditing(i)} title="Detalhes: quantidade recebida, previsão e observação" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
+                        <button type="button" onClick={() => setEditing(i)} title="Detalhes: quantidade recebida e previsão" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
                           <Pencil className="h-4 w-4" />
                         </button>
                       </li>
@@ -270,6 +277,48 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         />
       )}
     </div>
+  );
+}
+
+/** Observação do item, escrita ali mesmo na linha: salva ao sair do campo (ou Enter) e acompanha mudanças feitas por outras pessoas. */
+function NoteInput({ item, onSaved, onError }: { item: ReceivingItem; onSaved: (note: string | null) => void; onError: (message: string | null) => void }) {
+  const saved = item.note ?? "";
+  const [text, setText] = useState(saved);
+  const [prev, setPrev] = useState(saved);
+  const [focused, setFocused] = useState(false);
+  // dado novo do servidor (outra pessoa escreveu): o campo acompanha, menos enquanto esta pessoa está digitando
+  if (prev !== saved) {
+    setPrev(saved);
+    if (!focused) setText(saved);
+  }
+  async function commit() {
+    setFocused(false);
+    const value = text.trim();
+    if (value === saved) return;
+    onError(null);
+    try {
+      const result = await updateReceivingItem({ id: item.id, note: value || null });
+      if (result.error) throw new Error(result.error);
+      onSaved(value || null);
+    } catch (e) {
+      setText(saved);
+      onError(e instanceof Error && e.message ? e.message : "Sem conexão: a observação não foi salva.");
+    }
+  }
+  return (
+    <input
+      value={text}
+      maxLength={300}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      placeholder="Observação…"
+      aria-label={`Observação de ${item.name}`}
+      className="w-full min-w-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-base placeholder:text-neutral-400 focus:border-orange-400 focus:bg-white focus:outline-none sm:text-sm max-md:order-last max-md:basis-full"
+    />
   );
 }
 
