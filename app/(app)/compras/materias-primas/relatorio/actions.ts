@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMenuAccess } from "@/lib/auth/get-session";
+import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
 
@@ -24,7 +24,7 @@ const saveSchema = z.object({ material_ids: z.array(z.string().uuid()).min(1).ma
 
 /** Salva o que mudou em um ou mais itens do Relatório de compras (oculto, marcado, fornecedor, quantidade, pedido feito). */
 export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
-  await requireMenuAccess("compras");
+  await requireComprasAccess("compras-materias");
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { error: "Dados inválidos." };
   const { material_ids: ids, patch } = parsed.data;
@@ -58,7 +58,7 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
 
 /** Finaliza as compras: o que já foi pedido (com fornecedor) vira uma compra e vai para o Recebimento em tempo real. */
 export async function finalizePurchases(): Promise<PurchaseResult> {
-  const { userId } = await requireMenuAccess("compras");
+  const { userId } = await requireComprasAccess("compras-materias");
   const supabase = await createClient();
 
   const { data: drafts, error } = await supabase

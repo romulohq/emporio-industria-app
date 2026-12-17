@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/get-session";
+import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 
 export type SupplierResult = { error?: string; id?: string };
@@ -27,7 +27,7 @@ const supplierSchema = z.object({
 
 /** Cria ou atualiza um fornecedor e troca a lista de itens que ele fornece pela enviada. */
 export async function saveSupplier(input: unknown): Promise<SupplierResult> {
-  await requireUser();
+  await requireComprasAccess("compras-materias");
   const parsed = supplierSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const { id, material_ids, ...fields } = parsed.data;
@@ -67,7 +67,7 @@ export async function saveSupplier(input: unknown): Promise<SupplierResult> {
 
 /** Apaga o fornecedor (os itens da lista continuam; só o vínculo some). */
 export async function deleteSupplier(id: string): Promise<SupplierResult> {
-  await requireUser();
+  await requireComprasAccess("compras-materias");
   if (!z.string().uuid().safeParse(id).success) return { error: "Fornecedor inválido." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("suppliers").delete().eq("id", id).select("id");

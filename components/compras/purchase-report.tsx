@@ -357,7 +357,7 @@ export function PurchaseReport({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_5.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
+          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
             <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Selecionar todos os itens da lista" className="h-4 w-4 accent-orange-600" />
             <span>Item</span>
             <span className="text-right">Estoque</span>
@@ -527,7 +527,7 @@ function ReportItem({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_5.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem] ${
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem] ${
         selected ? "bg-orange-50/50" : draft.ordered ? "bg-green-50/40" : ""
       } ${draft.hidden ? "opacity-60" : ""}`}
     >
@@ -551,7 +551,14 @@ function ReportItem({
           <>
             <span className={`text-sm font-semibold tabular-nums ${level === "low" ? "text-red-600" : level === "warn" ? "text-amber-700" : "text-neutral-800"}`}>{fmt(row.stock)}</span>
             <span className="ml-1 text-xs text-neutral-400">{row.unit}</span>
-            {row.stockDate && <p className="text-[11px] leading-none text-neutral-400">{dayLabel(row.stockDate)}</p>}
+            {row.stockDate && (
+              <>
+                <p className="text-[11px] leading-none text-neutral-500">{dayLabel(row.stockDate)}</p>
+                <p className="mt-0.5 text-[10px] leading-none text-neutral-400" title="Dia em que este item foi contado pela última vez no estoque">
+                  última contagem
+                </p>
+              </>
+            )}
           </>
         )}
       </div>

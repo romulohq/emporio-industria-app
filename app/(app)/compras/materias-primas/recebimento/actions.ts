@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireMenuAccess } from "@/lib/auth/get-session";
+import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import type { PurchaseItem } from "@/lib/types/database.types";
 
@@ -20,7 +20,7 @@ const itemSchema = z.object({
 
 /** Atualiza um item do recebimento: situação (aguardando / recebido / faltou), quantidade recebida, previsão e observação. */
 export async function updateReceivingItem(input: unknown): Promise<ReceivingResult> {
-  const { userId } = await requireMenuAccess("compras");
+  const { userId } = await requireComprasAccess("compras-materias");
   const parsed = itemSchema.safeParse(input);
   if (!parsed.success) return { error: "Dados inválidos." };
   const { id, status, received_quantity, expected_date, note } = parsed.data;
@@ -47,7 +47,7 @@ const bulkSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(400), s
 
 /** Muda a situação de vários itens de uma vez (ex.: tudo o que o fornecedor entregou). */
 export async function setReceivingStatus(input: unknown): Promise<ReceivingResult> {
-  const { userId } = await requireMenuAccess("compras");
+  const { userId } = await requireComprasAccess("compras-materias");
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) return { error: "Dados inválidos." };
   const { ids, status } = parsed.data;

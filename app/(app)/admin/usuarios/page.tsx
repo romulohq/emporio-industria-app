@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { UserRowMenu } from "@/components/admin/user-row-menu";
 import { requireAdmin } from "@/lib/auth/get-session";
-import { MENU_ITEMS, allowedMenus } from "@/lib/nav/menu";
+import { COMPRAS_ITEMS, MENU_ITEMS, allowedCompras, allowedMenus } from "@/lib/nav/menu";
 import type { Profile } from "@/lib/types/database.types";
 
 export default async function UsuariosPage() {
@@ -51,8 +51,16 @@ export default async function UsuariosPage() {
                 <td className="px-4 py-2">
                   {(() => {
                     const menus = allowedMenus(profile.menu_access);
-                    if (menus.length === MENU_ITEMS.length) return "Todos";
-                    return menus.map((k) => labelByKey[k]).join(", ") || "Nenhum";
+                    if (menus.length === MENU_ITEMS.length && allowedCompras(profile.menu_access, false).length === COMPRAS_ITEMS.length) return "Todos";
+                    return (
+                      menus
+                        .map((k) => {
+                          if (k !== "compras") return labelByKey[k];
+                          const parts = allowedCompras(profile.menu_access, false);
+                          return parts.length === COMPRAS_ITEMS.length ? "Compras" : `Compras (${COMPRAS_ITEMS.filter((p) => parts.includes(p.key)).map((p) => p.label).join(", ") || "nada"})`;
+                        })
+                        .join(", ") || "Nenhum"
+                    );
                   })()}
                 </td>
                 <td className="px-4 py-2 text-right">

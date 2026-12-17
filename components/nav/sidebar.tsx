@@ -19,7 +19,7 @@ import { signOut } from "@/app/(auth)/login/actions";
 import { NavLink, labelClass } from "@/components/nav/nav-link";
 import { SidebarGroup } from "@/components/nav/sidebar-group";
 import { SidebarShell } from "@/components/nav/sidebar-shell";
-import { allowedAreas, allowedMenus, type AreaKey, type MenuKey } from "@/lib/nav/menu";
+import { allowedAreas, allowedCompras, allowedMenus, type AreaKey, type ComprasKey, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 type NavItem = {
@@ -29,7 +29,7 @@ type NavItem = {
   label: string;
   icon: typeof LayoutDashboard;
   /** submenu that opens when the item is clicked */
-  children?: { href: string; label: string }[];
+  children?: { href: string; label: string; /** parte do Compras necessária para ver este item */ part?: ComprasKey }[];
   /** address prefix of the item's section (the submenu stays open inside it) */
   basePath?: string;
 };
@@ -47,8 +47,8 @@ const NAV_ITEMS: NavItem[] = [
     icon: ShoppingCart,
     basePath: "/compras",
     children: [
-      { href: "/compras/hortifrut", label: "Hortifrut" },
-      { href: "/compras/materias-primas", label: "Matérias-primas" },
+      { href: "/compras/hortifrut", label: "Hortifrut", part: "compras-hortifrut" },
+      { href: "/compras/materias-primas", label: "Matérias-primas", part: "compras-materias" },
     ],
   },
   { key: "produtividade", href: "/produtividade", label: "Produtividade", icon: BarChart3 },
@@ -80,6 +80,7 @@ export function Sidebar({
 }) {
   const allowed = allowedMenus(profile.menu_access);
   const areas = allowedAreas(profile.menu_access, profile.is_admin);
+  const comprasParts = allowedCompras(profile.menu_access, profile.is_admin);
   const adminItems = ADMIN_ITEMS.filter((item) => (profile.is_admin ? true : item.area && areas.includes(item.area)));
   return (
     <SidebarShell initialPinned={initialPinned}>
@@ -91,7 +92,7 @@ export function Sidebar({
               label={item.label}
               icon={<item.icon className={ICON} strokeWidth={2} />}
               basePath={item.basePath ?? item.href}
-              items={item.children}
+              items={item.children.filter((child) => !child.part || comprasParts.includes(child.part))}
             />
           ) : (
             <NavLink

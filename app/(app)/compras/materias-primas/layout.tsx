@@ -1,7 +1,9 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { MaterialsTabs } from "@/components/compras/materials-tabs";
+import { requireComprasAccess } from "@/lib/auth/get-session";
 
-export default function MateriasPrimasLayout({ children }: { children: React.ReactNode }) {
+export default async function MateriasPrimasLayout({ children }: { children: React.ReactNode }) {
+  await requireComprasAccess("compras-materias");
   return (
     <div className="space-y-4">
       <PageHeader

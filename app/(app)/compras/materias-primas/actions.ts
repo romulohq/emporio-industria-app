@@ -3,8 +3,9 @@
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin, requireUser } from "@/lib/auth/get-session";
+import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export type MaterialsResult = { error?: string; saved?: number };
 
@@ -18,7 +19,7 @@ const countSchema = z.object({
 
 /** Salva as quantidades contadas no dia (o salvamento automático envia só o que mudou). */
 export async function saveMaterialCount(input: unknown): Promise<MaterialsResult> {
-  const { userId } = await requireUser();
+  const { userId } = await requireComprasAccess("compras-materias");
   const parsed = countSchema.safeParse(input);
   if (!parsed.success) return { error: "Contagem inválida." };
 
@@ -55,7 +56,7 @@ const limitsSchema = z
 
 /** Edita o mínimo e a medida dos itens (em grupos paralelos: um por vez deixava a tela parada). */
 export async function updateMaterialLimits(input: unknown): Promise<MaterialsResult> {
-  await requireUser();
+  await requireComprasAccess("compras-materias");
   const parsed = limitsSchema.safeParse(input);
   if (!parsed.success) return { error: "Valores inválidos: o mínimo não pode ser negativo e a medida não pode ficar vazia." };
 
@@ -78,9 +79,10 @@ export async function updateMaterialLimits(input: unknown): Promise<MaterialsRes
 
 /** Código novo para o link público de contagem; o link antigo deixa de funcionar. */
 export async function rotateMaterialsToken(): Promise<MaterialsResult> {
-  await requireAdmin();
-  const supabase = await createClient();
-  const { error } = await supabase
+  await requireComprasAccess("compras-materias");
+  // o código do link fica numa tabela só de administradores: quem tem Matérias-primas gera o link pelo servidor
+  const admin = createAdminClient();
+  const { error } = await admin
     .from("app_settings")
     .upsert({ key: "materials_count_token", value: randomBytes(18).toString("base64url"), updated_at: new Date().toISOString() });
   if (error) return { error: "Não foi possível gerar o link." };

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizeMenuAccess } from "@/lib/nav/menu";
 import { z } from "zod";
 import { createUserSchema, updateUserSectorsSchema } from "@/lib/validations/user";
 
@@ -36,7 +37,8 @@ export async function createUser(_prevState: FormState, formData: FormData): Pro
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
 
-  const { email, full_name, password, is_admin, menu_access } = parsed.data;
+  const { email, full_name, password, is_admin } = parsed.data;
+  const menu_access = normalizeMenuAccess(parsed.data.menu_access);
   const admin = createAdminClient();
 
   const { data: created, error: createError } = await admin.auth.admin.createUser({
@@ -71,7 +73,8 @@ export async function updateUserSectors(formData: FormData) {
 
   if (!parsed.success) return;
 
-  const { user_id, is_admin, menu_access } = parsed.data;
+  const { user_id, is_admin } = parsed.data;
+  const menu_access = normalizeMenuAccess(parsed.data.menu_access);
   const admin = createAdminClient();
 
   await admin.from("profiles").update({ is_admin, menu_access }).eq("id", user_id);

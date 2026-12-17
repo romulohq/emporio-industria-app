@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { MENU_ITEMS, allowedAreas, allowedMenus, type AreaKey, type MenuKey } from "@/lib/nav/menu";
+import { COMPRAS_ITEMS, MENU_ITEMS, allowedAreas, allowedCompras, allowedMenus, type AreaKey, type ComprasKey, type MenuKey } from "@/lib/nav/menu";
 import type { Profile, Sector } from "@/lib/types/database.types";
 
 export type SessionContext = {
@@ -58,6 +58,18 @@ export async function requireMenuAccess(key: MenuKey): Promise<SessionContext> {
   if (allowed.includes(key)) return session;
   const first = MENU_ITEMS.find((i) => allowed.includes(i.key));
   redirect(first ? first.href : "/sem-acesso");
+}
+
+/**
+ * Barra o acesso a uma parte do Compras (Matérias-primas ou Hortifrut) que a pessoa não tem liberada. Quem só tem a outra
+ * parte vai para ela; quem não tem nenhuma vai para "sem acesso". Administradores entram em ambas.
+ */
+export async function requireComprasAccess(key: ComprasKey): Promise<SessionContext> {
+  const session = await requireMenuAccess("compras");
+  const allowed = allowedCompras(session.profile.menu_access, session.profile.is_admin);
+  if (allowed.includes(key)) return session;
+  const other = COMPRAS_ITEMS.find((i) => allowed.includes(i.key));
+  redirect(other ? other.href : "/sem-acesso");
 }
 
 /** Áreas do ADM (Lojas, Rotas) liberadas a quem não é administrador: administradores entram sempre. */

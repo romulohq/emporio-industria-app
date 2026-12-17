@@ -3,7 +3,7 @@
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin, requireUser } from "@/lib/auth/get-session";
+import { requireAdmin, requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 
 export type HortifrutiResult = { error?: string; saved?: number };
@@ -20,7 +20,7 @@ const saveCountSchema = z.object({
 
 /** Saves the quantities counted on a day (autosave sends only what changed). */
 export async function saveHortifrutiCount(input: unknown): Promise<HortifrutiResult> {
-  const { userId } = await requireUser();
+  const { userId } = await requireComprasAccess("compras-hortifrut");
   const parsed = saveCountSchema.safeParse(input);
   if (!parsed.success) return { error: "Contagem inválida." };
 
@@ -55,7 +55,7 @@ export async function rotateCountToken(): Promise<HortifrutiResult> {
 
 /** Links a schedule item to the technical sheet (a product "p:<id>" or a subproduct "s:<id>") its demand is read from. */
 export async function linkScheduleItem(scheduleItemId: string, target: string): Promise<HortifrutiResult> {
-  await requireUser();
+  await requireComprasAccess("compras-hortifrut");
   if (!z.string().uuid().safeParse(scheduleItemId).success) return { error: "Item inválido." };
   const match = /^([ps]):([0-9a-f-]{36})$/i.exec(target);
   if (target !== "" && !match) return { error: "Ficha inválida." };

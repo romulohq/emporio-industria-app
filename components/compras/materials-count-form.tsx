@@ -143,15 +143,21 @@ export function MaterialsCountForm({ date, rows }: { date: string; rows: Materia
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-neutral-600">
-          Data da contagem
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => e.target.value && router.push(`/compras/materias-primas?data=${e.target.value}`)}
-            className="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
-          />
-        </label>
+        <div>
+          <label className="flex items-center gap-2 text-sm text-neutral-600">
+            Data da contagem
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => e.target.value && router.push(`/compras/materias-primas?data=${e.target.value}`)}
+              className="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
+            />
+          </label>
+          <p className="mt-1 max-w-md text-xs text-neutral-500">
+            Última contagem: é o dia em que o estoque foi conferido. O que você digitar fica salvo neste dia, e o Relatório de compras sempre usa a
+            contagem mais recente de cada item. Para ver ou corrigir outro dia, troque a data.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           {editing ? (
             <>

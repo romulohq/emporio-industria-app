@@ -25,6 +25,35 @@ export type AreaKey = (typeof AREA_ITEMS)[number]["key"];
 
 export const AREA_KEYS = AREA_ITEMS.map((i) => i.key) as [AreaKey, ...AreaKey[]];
 
+/** Dentro do menu Compras: o que cada pessoa pode usar (Matérias-primas e/ou Hortifrut). */
+export const COMPRAS_ITEMS = [
+  { key: "compras-materias", label: "Matérias-primas", href: "/compras/materias-primas" },
+  { key: "compras-hortifrut", label: "Hortifrut", href: "/compras/hortifrut" },
+] as const;
+
+export type ComprasKey = (typeof COMPRAS_ITEMS)[number]["key"];
+
+export const COMPRAS_KEYS = COMPRAS_ITEMS.map((i) => i.key) as [ComprasKey, ...ComprasKey[]];
+
+/** Partes do Compras liberadas: administradores e quem ainda não tem a lista têm todas; os demais, só as marcadas. */
+export function allowedCompras(menuAccess: readonly string[] | null | undefined, isAdmin: boolean): ComprasKey[] {
+  if (isAdmin || !menuAccess) return [...COMPRAS_KEYS];
+  return COMPRAS_KEYS.filter((k) => menuAccess.includes(k));
+}
+
+/**
+ * Ajusta a lista de acessos antes de salvar: sem o menu Compras não há partes do Compras; com o menu e nenhuma parte
+ * marcada, a pessoa recebe as duas (Compras sem nada dentro não serviria para nada).
+ */
+export function normalizeMenuAccess(menuAccess: readonly string[]): string[] {
+  const list = [...new Set(menuAccess)];
+  const hasCompras = list.includes("compras");
+  const rest = list.filter((k) => !(COMPRAS_KEYS as readonly string[]).includes(k));
+  if (!hasCompras) return rest;
+  const parts = COMPRAS_KEYS.filter((k) => list.includes(k));
+  return [...rest, ...(parts.length > 0 ? parts : COMPRAS_KEYS)];
+}
+
 /** Áreas do ADM liberadas: administradores têm todas; os demais, só as que foram marcadas. */
 export function allowedAreas(menuAccess: readonly string[] | null | undefined, isAdmin: boolean): AreaKey[] {
   if (isAdmin) return [...AREA_KEYS];
