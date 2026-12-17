@@ -49,14 +49,14 @@ export function SidebarGroup({
         />
       </button>
       {open && (
-        <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-neutral-200 pl-3 group-data-[open=false]/sb:hidden">
+        <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-neutral-300 pl-3 group-data-[open=false]/sb:hidden">
           {items.map((child) => (
             <Link
               key={child.href}
               href={child.href}
               className={cn(
                 "block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors hover:bg-neutral-100",
-                pathname.startsWith(child.href) ? "font-bold text-[#6b5be6]" : "text-neutral-500"
+                pathname.startsWith(child.href) ? "bg-neutral-100 font-bold text-[#6b5be6]" : "font-medium text-neutral-600 hover:text-neutral-900"
               )}
             >
               {child.label}

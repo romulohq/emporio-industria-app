@@ -385,6 +385,42 @@ export type Supplier = {
 
 export type StockMaterialSupplier = { material_id: string; supplier_id: string };
 
+export type PurchaseStatus = "aguardando" | "recebido" | "faltou";
+
+export type PurchaseDraftItem = {
+  material_id: string;
+  hidden: boolean;
+  flagged: boolean;
+  supplier_id: string | null;
+  quantity: number | null;
+  unit: string | null;
+  expected_date: string | null;
+  ordered: boolean;
+  ordered_at: string | null;
+  updated_at: string;
+};
+
+export type PurchaseBatch = { id: string; purchase_date: string; finalized_at: string; finalized_by: string | null };
+
+export type PurchaseItem = {
+  id: string;
+  batch_id: string;
+  material_id: string | null;
+  name: string;
+  supplier_id: string | null;
+  supplier_name: string;
+  quantity: number | null;
+  unit: string | null;
+  position: number;
+  expected_date: string | null;
+  status: PurchaseStatus;
+  received_quantity: number | null;
+  received_at: string | null;
+  received_by: string | null;
+  note: string | null;
+  updated_at: string;
+};
+
 export type RawMaterial = {
   id: string;
   name: string;
@@ -615,6 +651,24 @@ export type Database = {
         Row: StockMaterialSupplier;
         Insert: Partial<StockMaterialSupplier>;
         Update: Partial<StockMaterialSupplier>;
+        Relationships: Relationship[];
+      };
+      purchase_draft_items: {
+        Row: PurchaseDraftItem;
+        Insert: Partial<PurchaseDraftItem>;
+        Update: Partial<PurchaseDraftItem>;
+        Relationships: Relationship[];
+      };
+      purchase_batches: {
+        Row: PurchaseBatch;
+        Insert: Partial<PurchaseBatch>;
+        Update: Partial<PurchaseBatch>;
+        Relationships: Relationship[];
+      };
+      purchase_items: {
+        Row: PurchaseItem;
+        Insert: Partial<PurchaseItem>;
+        Update: Partial<PurchaseItem>;
         Relationships: Relationship[];
       };
       raw_materials: {

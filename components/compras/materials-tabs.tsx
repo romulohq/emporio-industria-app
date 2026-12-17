@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/compras/materias-primas", label: "Contagem de estoque" },
+  { href: "/compras/materias-primas/relatorio", label: "Relatório de compras" },
+  { href: "/compras/materias-primas/recebimento", label: "Recebimento em tempo real" },
   { href: "/compras/materias-primas/fornecedores", label: "Fornecedores" },
 ];
 

@@ -1,0 +1,165 @@
+import type { PurchaseStatus } from "@/lib/types/database.types";
+
+export const STATUS_LABEL: Record<PurchaseStatus, string> = {
+  aguardando: "Aguardando",
+  recebido: "Recebido",
+  faltou: "Faltou",
+};
+
+/** Item de uma compra finalizada, como o Recebimento em tempo real o usa. */
+export type ReceivingItem = {
+  id: string;
+  name: string;
+  supplierId: string | null;
+  supplierName: string;
+  quantity: number | null;
+  unit: string | null;
+  position: number;
+  /** data prevista da entrega (vazia: vale o dia da compra) */
+  expectedDate: string | null;
+  /** dia em que a compra foi finalizada (AAAA-MM-DD) */
+  purchaseDate: string;
+  status: PurchaseStatus;
+  receivedQuantity: number | null;
+  receivedAt: string | null;
+  note: string | null;
+};
+
+/** Dia em que o item deveria ter chegado: a previsão, ou o dia da compra quando não há previsão. */
+export function dueDate(item: Pick<ReceivingItem, "expectedDate" | "purchaseDate">): string {
+  return item.expectedDate ?? item.purchaseDate;
+}
+
+/** Em atraso: ainda aguardando e o dia previsto já passou (a previsão vale o dia inteiro). */
+export function isLate(item: Pick<ReceivingItem, "status" | "expectedDate" | "purchaseDate">, today: string): boolean {
+  return item.status === "aguardando" && dueDate(item) < today;
+}
+
+/** Dias de atraso (0 quando não está atrasado). */
+export function daysLate(item: Pick<ReceivingItem, "status" | "expectedDate" | "purchaseDate">, today: string): number {
+  if (!isLate(item, today)) return 0;
+  const a = Date.parse(`${dueDate(item)}T00:00:00Z`);
+  const b = Date.parse(`${today}T00:00:00Z`);
+  return Math.max(1, Math.round((b - a) / 86_400_000));
+}
+
+export type SupplierGroup<T> = { supplierId: string | null; supplierName: string; items: T[] };
+
+/** Agrupa por fornecedor (ordem alfabética), mantendo a ordem dos itens dentro de cada um. */
+export function groupBySupplier<T extends { supplierId: string | null; supplierName: string }>(items: T[]): SupplierGroup<T>[] {
+  const groups = new Map<string, SupplierGroup<T>>();
+  for (const item of items) {
+    const key = item.supplierId ?? `nome:${item.supplierName}`;
+    const g = groups.get(key) ?? { supplierId: item.supplierId, supplierName: item.supplierName, items: [] };
+    g.items.push(item);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => a.supplierName.localeCompare(b.supplierName, "pt-BR"));
+}
+
+export type ReceivingStats = {
+  total: number;
+  aguardando: number;
+  recebido: number;
+  faltou: number;
+  /** aguardando com a data prevista vencida */
+  late: number;
+  /** maior atraso, em dias */
+  maxDaysLate: number;
+  /** itens que chegam hoje e ainda não chegaram */
+  dueToday: number;
+  /** fornecedores que ainda têm algo aguardando */
+  suppliersPending: number;
+  suppliersTotal: number;
+  /** recebidos / total, de 0 a 1 (null sem itens) */
+  receivedRatio: number | null;
+  /** (recebidos + faltas) / total: quanto do pedido já foi resolvido */
+  resolvedRatio: number | null;
+};
+
+export function receivingStats(items: ReceivingItem[], today: string): ReceivingStats {
+  let aguardando = 0;
+  let recebido = 0;
+  let faltou = 0;
+  let late = 0;
+  let maxDaysLate = 0;
+  let dueToday = 0;
+  const pendingSuppliers = new Set<string>();
+  const allSuppliers = new Set<string>();
+  for (const it of items) {
+    const key = it.supplierId ?? `nome:${it.supplierName}`;
+    allSuppliers.add(key);
+    if (it.status === "recebido") recebido += 1;
+    else if (it.status === "faltou") faltou += 1;
+    else {
+      aguardando += 1;
+      pendingSuppliers.add(key);
+      if (isLate(it, today)) {
+        late += 1;
+        maxDaysLate = Math.max(maxDaysLate, daysLate(it, today));
+      } else if (dueDate(it) === today) dueToday += 1;
+    }
+  }
+  const total = items.length;
+  return {
+    total,
+    aguardando,
+    recebido,
+    faltou,
+    late,
+    maxDaysLate,
+    dueToday,
+    suppliersPending: pendingSuppliers.size,
+    suppliersTotal: allSuppliers.size,
+    receivedRatio: total > 0 ? recebido / total : null,
+    resolvedRatio: total > 0 ? (recebido + faltou) / total : null,
+  };
+}
+
+/** Texto do pedido de um fornecedor, pronto para copiar e mandar. */
+export function supplierOrderText(supplierName: string, items: { name: string; quantity: number | null; unit: string | null }[]): string {
+  const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
+  const lines = items.map((i) => `• ${i.name}${i.quantity !== null ? ` — ${fmt(i.quantity)}${i.unit ? ` ${i.unit}` : ""}` : ""}`);
+  return [`Pedido — ${supplierName}`, ...lines].join("\n");
+}
+
+/** Item do rascunho do Relatório de compras, para decidir o que entra na compra. */
+export type DraftState = {
+  hidden: boolean;
+  flagged: boolean;
+  supplierId: string | null;
+  quantity: number | null;
+  ordered: boolean;
+};
+
+/** Faz parte do pedido: foi marcado, relacionado a um fornecedor ou já pedido (e não está oculto). */
+export function inOrder(d: DraftState): boolean {
+  return !d.hidden && (d.flagged || d.supplierId !== null || d.ordered);
+}
+
+export type OrderProgress = {
+  inOrder: number;
+  withSupplier: number;
+  ordered: number;
+  /** todos os itens do pedido já têm fornecedor: dá para agrupar por fornecedor */
+  allRelated: boolean;
+  /** itens pedidos prontos para finalizar (pedido feito e com fornecedor) */
+  readyToFinalize: number;
+  /** com fornecedor mas sem o pedido feito (ficam para a próxima) */
+  relatedNotOrdered: number;
+};
+
+export function orderProgress(drafts: DraftState[]): OrderProgress {
+  const list = drafts.filter(inOrder);
+  const withSupplier = list.filter((d) => d.supplierId !== null).length;
+  const ordered = list.filter((d) => d.ordered).length;
+  const ready = list.filter((d) => d.ordered && d.supplierId !== null).length;
+  return {
+    inOrder: list.length,
+    withSupplier,
+    ordered,
+    allRelated: list.length > 0 && withSupplier === list.length,
+    readyToFinalize: ready,
+    relatedNotOrdered: list.filter((d) => d.supplierId !== null && !d.ordered).length,
+  };
+}
