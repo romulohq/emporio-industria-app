@@ -175,6 +175,11 @@ export function PurchaseReport({
     return [{ key: "todos", title: "", supplier: null, rows: visible }];
   }, [visible, sort, drafts, supplierById]);
 
+  const relatedNotOrderedIds = rows.filter((r) => {
+    const d = drafts[r.id] ?? EMPTY;
+    return !d.hidden && d.supplierId !== null && !d.ordered;
+  }).map((r) => r.id);
+
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // na visão por fornecedor, "Sem fornecedor" começa recolhido (são os itens que não entraram no pedido)
   const [semOpen, setSemOpen] = useState(false);
@@ -266,6 +271,16 @@ export function PurchaseReport({
           <Stat label="Pedidos feitos" value={progress.ordered} tone={progress.ordered > 0 ? "good" : undefined} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {relatedNotOrderedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => apply(relatedNotOrderedIds, { ordered: true })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-medium text-green-800 hover:bg-green-100"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              Marcar {relatedNotOrderedIds.length} {relatedNotOrderedIds.length === 1 ? "item como pedido feito" : "itens como pedido feito"}
+            </button>
+          )}
           {progress.allRelated && sort !== "fornecedor" && (
             <button
               type="button"
@@ -287,6 +302,14 @@ export function PurchaseReport({
           </button>
         </div>
       </div>
+
+      {progress.readyToFinalize === 0 && (
+        <p className="rounded-md bg-orange-50 px-3 py-2 text-sm text-orange-800">
+          {progress.inOrder === 0
+            ? "Para começar: relacione os itens a comprar com um fornecedor."
+            : "Para finalizar: clique na sacola de cada item (ou em “Marcar itens como pedido feito”) quando o pedido ao fornecedor for feito. Só os itens com pedido feito seguem para o Recebimento."}
+        </p>
+      )}
 
       {/* filtros, pesquisa e classificação */}
       <div className="flex flex-wrap items-center gap-2">
