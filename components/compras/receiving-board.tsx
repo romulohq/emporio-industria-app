@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarDays, Check, PackageCheck, PackageX, Pencil, Phone, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, Check, PackageCheck, Pencil, Phone, Search, Truck, X } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivingStats, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
@@ -98,19 +98,25 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
   return (
     <div className="space-y-4">
       {/* monitor */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi
-          label="Em atraso"
-          value={stats.late}
-          tone={stats.late > 0 ? "red" : "neutral"}
-          icon={<AlertTriangle className="h-4 w-4" />}
-          hint={stats.late > 0 ? `até ${stats.maxDaysLate} ${stats.maxDaysLate === 1 ? "dia" : "dias"} de atraso` : "nada atrasado"}
-        />
-        <Kpi label="Aguardando" value={stats.aguardando} tone="amber" icon={<Truck className="h-4 w-4" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Kpi label="Recebidos" value={stats.recebido} tone="green" icon={<PackageCheck className="h-4 w-4" />} hint={stats.receivedRatio === null ? "—" : `${Math.round(stats.receivedRatio * 100)}% do total`} />
-        <Kpi label="Faltaram" value={stats.faltou} tone={stats.faltou > 0 ? "red" : "neutral"} icon={<PackageX className="h-4 w-4" />} hint={stats.total > 0 ? `${Math.round((stats.faltou / stats.total) * 100)}% do total` : "—"} />
-        <Kpi label="Fornecedores pendentes" value={stats.suppliersPending} tone="neutral" icon={<Truck className="h-4 w-4" />} hint={`de ${stats.suppliersTotal}`} />
-        <Kpi label="Itens na lista" value={stats.total} tone="neutral" icon={<CalendarDays className="h-4 w-4" />} hint={date ? `compras de ${dayLabel(date)}` : "em aberto + hoje"} />
+        <Kpi label="Aguardando" value={stats.aguardando} tone="amber" icon={<Truck className="h-4 w-4" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
+        <div className={`rounded-xl border p-3 ${stats.late > 0 ? "border-red-200 bg-red-50 text-red-700" : "border-neutral-200 bg-white text-neutral-800"}`}>
+          <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
+            <AlertTriangle className="h-4 w-4" />
+            Atrasos
+          </div>
+          <div className="mt-1 flex items-end gap-5">
+            <div>
+              <p className="text-3xl font-bold tabular-nums leading-none">{stats.late}</p>
+              <p className="mt-1 text-xs opacity-70">{stats.late === 1 ? "produto atrasado" : "produtos atrasados"}</p>
+            </div>
+            <div>
+              <p className="text-3xl font-bold tabular-nums leading-none">{stats.suppliersLate}</p>
+              <p className="mt-1 text-xs opacity-70">{stats.suppliersLate === 1 ? "fornecedor em atraso" : "fornecedores em atraso"}</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {stats.total > 0 && (

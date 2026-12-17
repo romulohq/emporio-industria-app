@@ -70,6 +70,8 @@ export type ReceivingStats = {
   dueToday: number;
   /** fornecedores que ainda têm algo aguardando */
   suppliersPending: number;
+  /** fornecedores com ao menos um item em atraso */
+  suppliersLate: number;
   suppliersTotal: number;
   /** recebidos / total, de 0 a 1 (null sem itens) */
   receivedRatio: number | null;
@@ -85,6 +87,7 @@ export function receivingStats(items: ReceivingItem[], today: string): Receiving
   let maxDaysLate = 0;
   let dueToday = 0;
   const pendingSuppliers = new Set<string>();
+  const lateSuppliers = new Set<string>();
   const allSuppliers = new Set<string>();
   for (const it of items) {
     const key = it.supplierId ?? `nome:${it.supplierName}`;
@@ -96,6 +99,7 @@ export function receivingStats(items: ReceivingItem[], today: string): Receiving
       pendingSuppliers.add(key);
       if (isLate(it, today)) {
         late += 1;
+        lateSuppliers.add(key);
         maxDaysLate = Math.max(maxDaysLate, daysLate(it, today));
       } else if (dueDate(it) === today) dueToday += 1;
     }
@@ -110,6 +114,7 @@ export function receivingStats(items: ReceivingItem[], today: string): Receiving
     maxDaysLate,
     dueToday,
     suppliersPending: pendingSuppliers.size,
+    suppliersLate: lateSuppliers.size,
     suppliersTotal: allSuppliers.size,
     receivedRatio: total > 0 ? recebido / total : null,
     resolvedRatio: total > 0 ? (recebido + faltou) / total : null,

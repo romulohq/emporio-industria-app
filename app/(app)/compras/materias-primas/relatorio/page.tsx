@@ -53,7 +53,7 @@ export default async function RelatorioDeComprasPage() {
         supplierId: (d.supplier_id as string | null) ?? null,
         quantity: d.quantity === null ? null : Number(d.quantity),
         unit: (d.unit as string | null) ?? null,
-        expectedDate: (d.expected_date as string | null) ?? null,
+        leadDays: Number(d.lead_days ?? 3),
         ordered: Boolean(d.ordered),
       } satisfies DraftRow,
     ])

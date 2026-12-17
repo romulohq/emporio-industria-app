@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Check, Copy, EyeOff, Eye, Flag, Search, ShoppingBag, Truck, X } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, Check, Copy, EyeOff, Eye, Flag, Search, ShoppingBag, Truck, X } from "lucide-react";
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
@@ -27,11 +27,14 @@ export type DraftRow = {
   supplierId: string | null;
   quantity: number | null;
   unit: string | null;
-  expectedDate: string | null;
+  /** prazo de entrega em dias (1 a 30); a previsão sai da data da compra + este prazo */
+  leadDays: number;
   ordered: boolean;
 };
 
-const EMPTY: DraftRow = { hidden: false, flagged: false, supplierId: null, quantity: null, unit: null, expectedDate: null, ordered: false };
+const DEFAULT_LEAD_DAYS = 3;
+const LEAD_DAY_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1);
+const EMPTY: DraftRow = { hidden: false, flagged: false, supplierId: null, quantity: null, unit: null, leadDays: DEFAULT_LEAD_DAYS, ordered: false };
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -91,7 +94,7 @@ export function PurchaseReport({
     if (patch.supplierId !== undefined) server.supplier_id = patch.supplierId;
     if (patch.quantity !== undefined) server.quantity = patch.quantity;
     if (patch.unit !== undefined) server.unit = patch.unit;
-    if (patch.expectedDate !== undefined) server.expected_date = patch.expectedDate;
+    if (patch.leadDays !== undefined) server.lead_days = patch.leadDays;
     if (patch.ordered !== undefined) server.ordered = patch.ordered;
     try {
       const result = await saveDraftItems({ material_ids: ids, patch: server });
@@ -360,7 +363,7 @@ export function PurchaseReport({
             <span className="text-right">Estoque</span>
             <span>Fornecedor</span>
             <span>Quantidade</span>
-            <span>Previsão</span>
+            <span>Prazo</span>
             <span className="text-right">Ações</span>
           </div>
 
@@ -593,13 +596,25 @@ function ReportItem({
         />
       </div>
 
-      <input
-        type="date"
-        value={draft.expectedDate ?? ""}
-        onChange={(e) => onChange({ expectedDate: e.target.value || null })}
-        aria-label={`Previsão de entrega de ${row.name}`}
-        className="w-full rounded-md border border-neutral-300 px-1.5 py-1.5 text-base sm:text-sm"
-      />
+      <label
+        title="Prazo de entrega em dias, contado desde o dia do pedido (ex.: pedido na segunda, 3 dias = até quarta, 23:59)"
+        className="relative flex w-full items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-neutral-700 focus-within:ring-2 focus-within:ring-orange-300"
+      >
+        <CalendarClock className="h-4 w-4 shrink-0 text-orange-600" aria-hidden />
+        <select
+          value={draft.leadDays}
+          onChange={(e) => onChange({ leadDays: Number(e.target.value) })}
+          aria-label={`Prazo de entrega de ${row.name}, em dias`}
+          className="w-full cursor-pointer appearance-none bg-transparent text-base font-medium outline-none sm:text-sm"
+        >
+          {LEAD_DAY_OPTIONS.map((d) => (
+            <option key={d} value={d}>
+              {d} {d === 1 ? "dia" : "dias"}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden />
+      </label>
 
       <div className="ml-auto flex items-center justify-end gap-1">
         <button

@@ -395,6 +395,7 @@ export type PurchaseDraftItem = {
   quantity: number | null;
   unit: string | null;
   expected_date: string | null;
+  lead_days: number;
   ordered: boolean;
   ordered_at: string | null;
   updated_at: string;

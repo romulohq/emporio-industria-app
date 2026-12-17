@@ -45,7 +45,7 @@ describe("indicadores do recebimento", () => {
   ];
   it("conta por situação, atrasos e fornecedores pendentes", () => {
     const s = receivingStats(items, "2026-12-17");
-    expect(s).toMatchObject({ total: 4, aguardando: 2, recebido: 1, faltou: 1, late: 1, dueToday: 1, suppliersPending: 2, suppliersTotal: 2, maxDaysLate: 2 });
+    expect(s).toMatchObject({ total: 4, aguardando: 2, recebido: 1, faltou: 1, late: 1, dueToday: 1, suppliersPending: 2, suppliersLate: 1, suppliersTotal: 2, maxDaysLate: 2 });
     expect(s.receivedRatio).toBe(0.25);
     expect(s.resolvedRatio).toBe(0.5);
   });

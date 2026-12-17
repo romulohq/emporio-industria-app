@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
-import { fortalezaDateISO } from "@/lib/dates";
+import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
 
 export type PurchaseResult = { error?: string; saved?: number; items?: number; suppliers?: number };
 
@@ -15,7 +15,7 @@ const patchSchema = z
     supplier_id: z.string().uuid().nullable(),
     quantity: z.number().min(0).max(100_000_000).nullable(),
     unit: z.string().trim().max(12).nullable(),
-    expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    lead_days: z.number().int().min(1).max(30),
     ordered: z.boolean(),
   })
   .partial();
@@ -63,7 +63,7 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
 
   const { data: drafts, error } = await supabase
     .from("purchase_draft_items")
-    .select("material_id, supplier_id, quantity, unit, expected_date")
+    .select("material_id, supplier_id, quantity, unit, lead_days")
     .eq("ordered", true)
     .eq("hidden", false)
     .not("supplier_id", "is", null);
@@ -79,9 +79,10 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
   const material = new Map((materials ?? []).map((m) => [m.id as string, m]));
   const supplierName = new Map((suppliers ?? []).map((s) => [s.id as string, s.name as string]));
 
+  const purchaseDate = fortalezaDateISO();
   const { data: batch, error: batchError } = await supabase
     .from("purchase_batches")
-    .insert({ purchase_date: fortalezaDateISO(), finalized_by: userId })
+    .insert({ purchase_date: purchaseDate, finalized_by: userId })
     .select("id")
     .single();
   if (batchError || !batch) return { error: "Não foi possível criar a compra." };
@@ -100,7 +101,9 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
       quantity: r.d.quantity === null ? null : Number(r.d.quantity),
       unit: (r.d.unit as string | null) ?? (r.m!.unit as string),
       position: i,
-      expected_date: (r.d.expected_date as string | null) ?? null,
+      // o dia do pedido conta como dia 1: pedido na segunda com prazo de 3 dias vale até quarta, 23:59
+      // (só aparece em atraso a partir de quinta)
+      expected_date: addDaysISO(purchaseDate, Number(r.d.lead_days ?? 3) - 1),
     }));
   const { error: itemsError } = await supabase.from("purchase_items").insert(rows);
   if (itemsError) {
