@@ -36,6 +36,20 @@ describe("buildTimeline", () => {
     expect(t.axisEnd).toBe(15 * 60);
   });
 
+  it("cada trecho diz a loja: onde ele estava e para onde ia", () => {
+    const t = buildTimeline({
+      startedAt: at("12:00"),
+      stops: [{ ...done("13:00", "13:30"), name: "EDP Kennedy" }, { ...pending, name: "EDP Guará" }],
+      nowMs: now("14:00"),
+      positionAt: at("13:50"),
+    })!;
+    expect(t.segments.map((s) => [s.kind, s.place])).toEqual([
+      ["travel", "EDP Kennedy"],
+      ["store", "EDP Kennedy"],
+      ["travel", "EDP Guará"],
+    ]);
+  });
+
   it("na loja agora: o trecho aberto cresce até agora", () => {
     const t = buildTimeline({ startedAt: at("12:00"), stops: [{ status: "arrived", arrived_at: at("13:00"), done_at: null }], nowMs: now("13:20"), positionAt: null })!;
     expect(t.segments.at(-1)).toMatchObject({ kind: "store", start: 600, end: 620, live: true });

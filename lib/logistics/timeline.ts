@@ -4,9 +4,16 @@
  * Tudo vem das marcações do motorista e da última posição que o celular mandou.
  */
 
-export type TimelineStop = { status: "pending" | "arrived" | "done" | "skipped"; arrived_at: string | null; done_at: string | null };
+export type TimelineStop = {
+  status: "pending" | "arrived" | "done" | "skipped";
+  arrived_at: string | null;
+  done_at: string | null;
+  /** nome da loja (ou da parada avulsa), para dizer onde o motorista estava */
+  name?: string;
+};
 
-export type TimelineSegment = { kind: "store" | "travel"; start: number; end: number; live: boolean };
+/** `place`: a loja onde ele estava (na loja) ou para onde ia (a caminho). */
+export type TimelineSegment = { kind: "store" | "travel"; start: number; end: number; live: boolean; place: string | null };
 
 export type Timeline = {
   segments: TimelineSegment[];
@@ -47,19 +54,19 @@ export function buildTimeline(input: {
   const visited = input.stops.filter((s) => s.arrived_at).sort((a, b) => ms(a.arrived_at as string) - ms(b.arrived_at as string));
   if (!input.startedAt && visited.length === 0) return null;
 
-  const raw: { kind: "store" | "travel"; start: number; end: number; live: boolean }[] = [];
+  const raw: { kind: "store" | "travel"; start: number; end: number; live: boolean; place: string | null }[] = [];
   let cursor: number | null = input.startedAt ? ms(input.startedAt) : null;
   let openStore = false;
 
   for (const stop of visited) {
     const arrived = ms(stop.arrived_at as string);
-    if (cursor !== null && arrived > cursor) raw.push({ kind: "travel", start: cursor, end: arrived, live: false });
+    if (cursor !== null && arrived > cursor) raw.push({ kind: "travel", start: cursor, end: arrived, live: false, place: stop.name ?? null });
     if (stop.done_at) {
-      raw.push({ kind: "store", start: arrived, end: Math.max(arrived, ms(stop.done_at)), live: false });
+      raw.push({ kind: "store", start: arrived, end: Math.max(arrived, ms(stop.done_at)), live: false, place: stop.name ?? null });
       cursor = Math.max(arrived, ms(stop.done_at));
     } else {
       // chegou e ainda não concluiu: está na loja agora
-      raw.push({ kind: "store", start: arrived, end: Math.max(arrived, nowMs), live: true });
+      raw.push({ kind: "store", start: arrived, end: Math.max(arrived, nowMs), live: true, place: stop.name ?? null });
       cursor = null;
       openStore = true;
     }
@@ -72,7 +79,7 @@ export function buildTimeline(input: {
     // a caminho da próxima: cresce com o relógio enquanto o celular segue mandando posição (ou, sem posição, por um tempo)
     const hasSignal = positionMs !== null ? nowMs - positionMs <= SIGNAL_GRACE_MINUTES * 60000 : nowMs - cursor <= NO_SIGNAL_MAX_MINUTES * 60000;
     const end = hasSignal ? nowMs : Math.max(cursor, positionMs ?? cursor);
-    if (end > cursor) raw.push({ kind: "travel", start: cursor, end, live: hasSignal });
+    if (end > cursor) raw.push({ kind: "travel", start: cursor, end, live: hasSignal, place: input.stops.find((s) => s.status === "pending")?.name ?? null });
     live = hasSignal;
   }
 
@@ -91,6 +98,7 @@ export function buildTimeline(input: {
       start: Math.min(1440, startMin + Math.round((s.start - first) / 60000)),
       end: Math.min(1440, startMin + Math.round((s.end - first) / 60000)),
       live: s.live,
+      place: s.place,
     })),
     axisStart,
     axisEnd,

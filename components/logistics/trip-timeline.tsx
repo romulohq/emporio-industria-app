@@ -4,6 +4,13 @@ const LABELS = { store: "Na loja", travel: "A caminho" } as const;
 
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+/** O que o trecho diz ao passar o mouse: em qual loja ele estava, ou de onde e para onde ia. */
+function describe(s: { kind: "store" | "travel"; place: string | null }, first: boolean): string {
+  if (s.kind === "store") return s.place ? `Na loja: ${s.place}` : "Na loja";
+  if (first) return s.place ? `Fábrica Osório → ${s.place}` : "Fábrica Osório → 1ª loja";
+  return s.place ? `A caminho de ${s.place}` : "A caminho";
+}
+
 /**
  * Linha do tempo discreta do motorista no dia (como o ponto do Sesame): uma barra fina com os
  * trechos "na loja" e "a caminho" começando na saída do motorista, as horas embaixo e o tempo total na legenda. Fica no cabeçalho do motorista, no lugar da barra de progresso, nas cores do boneco dele. O trecho em andamento pisca de leve.
@@ -22,14 +29,17 @@ export function TripTimeline({ timeline, colors }: { timeline: Timeline; colors:
     <div className="mt-3" aria-label="Linha do tempo do dia">
       <div>
         <div className="relative h-2 rounded-full bg-neutral-100">
+          {/* trechos emendados, sem pontas arredondadas entre eles; só as pontas da fita são redondas */}
+          <div className="absolute inset-0 overflow-hidden rounded-full">
           {segments.map((s, i) => (
             <span
               key={i}
-              title={`${i === 0 && s.kind === "travel" ? "Fábrica Osório → 1ª loja" : LABELS[s.kind]} · ${clock(s.start)} – ${clock(s.end)} (${formatTotal(Math.max(0, s.end - s.start))})${s.live ? " · agora" : ""}`}
-              className={`absolute inset-y-0 rounded-full ${s.live ? "animate-pulse" : ""}`}
+              title={`${describe(s, i === 0)} · ${clock(s.start)} – ${clock(s.end)} (${formatTotal(Math.max(0, s.end - s.start))})${s.live ? " · agora" : ""}`}
+              className={`absolute inset-y-0 ${s.live ? "animate-pulse" : ""}`}
               style={{ left: `${pct(s.start)}%`, width: `${Math.max(0.7, pct(s.end) - pct(s.start))}%`, backgroundColor: colors[s.kind] }}
             />
           ))}
+          </div>
           {showPosition && (
             <span
               title={`Última posição do celular · ${clock(positionAt as number)}`}

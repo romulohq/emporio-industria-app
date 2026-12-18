@@ -264,6 +264,12 @@ export type LogisticsTrip = {
   created_at: string;
 };
 
+export type LogisticsDismissedTrip = {
+  trip_date: string;
+  route_id: string;
+  dismissed_at: string;
+};
+
 export type LogisticsTripPosition = {
   id: number;
   trip_id: string;
@@ -778,6 +784,12 @@ export type Database = {
         Row: LogisticsTrip;
         Insert: Partial<LogisticsTrip>;
         Update: Partial<LogisticsTrip>;
+        Relationships: Relationship[];
+      };
+      logistics_dismissed_trips: {
+        Row: LogisticsDismissedTrip;
+        Insert: Partial<LogisticsDismissedTrip>;
+        Update: Partial<LogisticsDismissedTrip>;
         Relationships: Relationship[];
       };
       logistics_trip_positions: {

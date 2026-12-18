@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, MapPin, Plus, RotateCcw, X } from "lucide-react";
+import { requireUser } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LiveRefresh } from "@/components/logistics/live-refresh";
 import { DeleteExtraTripButton } from "@/components/logistics/delete-extra-trip-button";
+import { DismissTripButton } from "@/components/logistics/dismiss-trip-button";
 import { TripAssignment } from "@/components/logistics/trip-assignment";
 import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
-import { ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
+import { dismissedRoutes, ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
 import { formatClock, pickDate } from "@/lib/logistics/format";
 import { mapsUrl } from "@/lib/logistics/geo";
 import type { LogisticsStopStatus } from "@/lib/types/database.types";
-import { addStop, createExtraTrip, moveStop, removeStop, resetTrip, setStopStatus } from "../actions";
+import { addStop, createExtraTrip, moveStop, removeStop, resetTrip, restoreTrip, setStopStatus } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +29,12 @@ const smallButton =
 export default async function RotasDoDiaPage({ searchParams }: { searchParams: Promise<{ data?: string }> }) {
   const today = fortalezaDateISO();
   const date = pickDate((await searchParams).data, today);
+  const { profile } = await requireUser();
   const admin = createAdminClient();
   await ensureDayTrips(admin, date);
   const { routes, trips, drivers, vehicles } = await loadDay(admin, date);
   const storesByRoute = new Map(await Promise.all(routes.map(async (r) => [r.id, await routeStores(admin, r.id)] as const)));
+  const dismissed = date >= today ? await dismissedRoutes(admin, date) : [];
   const allStores = trips.some((t) => !t.trip.route_id) ? await osorioStores(admin) : [];
 
   return (
@@ -114,13 +118,22 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
                     .map((v) => ({ id: v.id, label: [v.name, v.plate].filter(Boolean).join(" · ") + (v.active ? "" : " (inativo)") }))}
                 />
                 {trip.route_id ? (
-                  <form action={resetTrip} className="ml-auto">
-                    <input type="hidden" name="trip_id" value={trip.id} />
-                    <button type="submit" className={smallButton} title="Volta para a ordem da rota cadastrada em Rotas">
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Restaurar rota padrão
-                    </button>
-                  </form>
+                  <div className="ml-auto flex items-center gap-2">
+                    <form action={resetTrip}>
+                      <input type="hidden" name="trip_id" value={trip.id} />
+                      <button type="submit" className={smallButton} title="Volta para a ordem da rota cadastrada em Rotas">
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Restaurar rota padrão
+                      </button>
+                    </form>
+                    {profile.is_admin && (
+                      <DismissTripButton
+                        tripId={trip.id}
+                        name={routeName}
+                        hasProgress={!!trip.started_at || stops.some((s) => s.status !== "pending")}
+                      />
+                    )}
+                  </div>
                 ) : (
                   <div className="ml-auto flex items-center gap-2">
                     <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">Rota extra</span>
@@ -161,6 +174,27 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
             </section>
           );
         })
+      )}
+
+      {profile.is_admin && dismissed.length > 0 && (
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white px-5 py-3">
+          <p className="text-xs font-medium text-neutral-500">Rotas padrão tiradas deste dia</p>
+          <ul className="mt-2 space-y-1.5">
+            {dismissed.map((r) => (
+              <li key={r.routeId} className="flex items-center gap-3 text-sm text-neutral-700">
+                <span className="flex-1">{r.name}</span>
+                <form action={restoreTrip}>
+                  <input type="hidden" name="trip_date" value={date} />
+                  <input type="hidden" name="route_id" value={r.routeId} />
+                  <button type="submit" className={smallButton} title="Volta a montar esta rota neste dia">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Trazer de volta
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

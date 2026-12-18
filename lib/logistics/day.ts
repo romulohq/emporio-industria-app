@@ -68,10 +68,14 @@ export async function insertFixedStops(admin: Admin, tripId: string, fixed: Fixe
  * Pré-monta a rota do dia: para cada rota da Osório que tem paradas naquele dia da semana e ainda não tem viagem,
  * cria a viagem com as paradas da rota fixa. Só de hoje em diante (dias passados mostram o que já existia).
  * A viagem criada é uma cópia: depois disso editar a viagem não toca nas rotas fixas.
+ * Rotas que o administrador excluiu daquele dia (logistics_dismissed_trips) não são montadas de novo.
  */
 export async function ensureDayTrips(admin: Admin, dateISO: string) {
   if (dateISO < fortalezaDateISO()) return;
+  const { data: dismissed } = await admin.from("logistics_dismissed_trips").select("route_id").eq("trip_date", dateISO);
+  const dismissedIds = new Set(((dismissed ?? []) as { route_id: string }[]).map((d) => d.route_id));
   for (const route of await osorioRoutes(admin)) {
+    if (dismissedIds.has(route.id)) continue; // o administrador tirou esta rota deste dia
     const fixed = await fixedStopsOfRoute(admin, route.id, dateISO);
     if (fixed.length === 0) continue;
     // duas pessoas abrindo o dia ao mesmo tempo: a restrição (data, rota) deixa só uma criar
@@ -91,6 +95,14 @@ export type DayTrip = {
   driver: LogisticsDriver | null;
   vehicle: LogisticsVehicle | null;
 };
+
+/** Rotas fixas que o administrador tirou deste dia (podem ser restauradas). */
+export async function dismissedRoutes(admin: Admin, dateISO: string): Promise<{ routeId: string; name: string }[]> {
+  const { data } = await admin.from("logistics_dismissed_trips").select("route_id").eq("trip_date", dateISO);
+  const ids = new Set(((data ?? []) as { route_id: string }[]).map((d) => d.route_id));
+  if (ids.size === 0) return [];
+  return (await osorioRoutes(admin)).filter((r) => ids.has(r.id)).map((r) => ({ routeId: r.id, name: r.name }));
+}
 
 /** Tudo do dia: viagens com paradas, motorista e veículo, mais as listas para escolher. */
 export async function loadDay(admin: Admin, dateISO: string) {

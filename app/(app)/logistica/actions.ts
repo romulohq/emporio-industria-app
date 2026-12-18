@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { hashPassword, isValidPassword, isValidUsername, normalizeUsername, parseAppColor } from "@/lib/logistics/driver-auth";
-import { requireMenuAccess } from "@/lib/auth/get-session";
+import { requireMenuAccess, requireUser } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fixedStopsOfRoute, insertFixedStops } from "@/lib/logistics/day";
 import { swapWithNeighbour } from "@/lib/logistics/stops";
@@ -154,6 +154,37 @@ export async function deleteExtraTrip(formData: FormData) {
   if (!parsed.success) return;
   const admin = await allowed();
   await admin.from("logistics_trips").delete().eq("id", parsed.data).is("route_id", null);
+  done();
+}
+
+/**
+ * Tira uma rota fixa de um dia (para quando a rota padrão não vai rodar): só o administrador. Apaga a viagem do dia
+ * (paradas e andamento) e registra a exclusão para a rota não ser montada de novo. Vale só para aquele dia.
+ */
+export async function dismissTrip(formData: FormData) {
+  const parsed = id.safeParse(formData.get("trip_id"));
+  if (!parsed.success) return;
+  const { profile } = await requireUser();
+  if (!profile.is_admin) return;
+  const admin = await allowed();
+  const { data } = await admin.from("logistics_trips").select("*").eq("id", parsed.data).maybeSingle();
+  const trip = data as LogisticsTrip | null;
+  if (!trip || !trip.route_id) return; // rota extra tem a sua própria exclusão
+  await admin.from("logistics_dismissed_trips").upsert({ trip_date: trip.trip_date, route_id: trip.route_id }, { onConflict: "trip_date,route_id", ignoreDuplicates: true });
+  await admin.from("logistics_trips").delete().eq("id", trip.id);
+  done();
+}
+
+/** Devolve ao dia uma rota fixa que tinha sido excluída (ela é montada de novo a partir da rota cadastrada). */
+export async function restoreTrip(formData: FormData) {
+  const parsed = z
+    .object({ trip_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), route_id: id })
+    .safeParse({ trip_date: formData.get("trip_date"), route_id: formData.get("route_id") });
+  if (!parsed.success) return;
+  const { profile } = await requireUser();
+  if (!profile.is_admin) return;
+  const admin = await allowed();
+  await admin.from("logistics_dismissed_trips").delete().eq("trip_date", parsed.data.trip_date).eq("route_id", parsed.data.route_id);
   done();
 }
 
