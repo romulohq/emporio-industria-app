@@ -3,7 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { saveStoreProductMins } from "@/app/(app)/admin/lojas/actions";
+import { AddStoreProduct } from "@/components/admin/add-store-product";
 import { orderUnitOf, OSORIO_ORDERS } from "@/lib/orders/units";
+import { BRAND_LABEL, sectorShownToStore, storeBrandOf } from "@/lib/stores/brand";
+import { sameLinkStores, type LinkStore } from "@/lib/stores/same-link";
 import type { Product, Sector, Store, StoreProductMin } from "@/lib/types/database.types";
 
 export default async function EstoqueMinimoPage({
@@ -51,6 +54,36 @@ export default async function EstoqueMinimoPage({
   // loja do Osório nova nasce com mínimo 0 em tudo: enquanto for assim, o que ela envia nunca vira pedido
   const withoutMinimums = canHide && shownIds.size > 0 && !((mins ?? []) as StoreProductMin[]).some((m) => Number(m.min_quantity) > 0);
 
+  // produtos cadastrados na plataforma que ainda não estão no relato desta loja (sem linha de mínimo), para acrescentar
+  const inLink = new Set(((mins ?? []) as StoreProductMin[]).map((m) => m.product_id));
+  const sectorNameById = Object.fromEntries(((sectors ?? []) as Sector[]).map((x) => [x.id, x.name]));
+  const addable = ((products ?? []) as Product[])
+    .filter((p) => !inLink.has(p.id))
+    .filter((p) => !canHide || sectorShownToStore((store as Store).name, sectorNameById[p.sector_id] ?? ""))
+    .map((p) => ({ id: p.id, name: p.name, unit: orderUnitOf(p), sectorName: sectorNameById[p.sector_id] ?? "Outros" }));
+
+  // outras lojas da mesma marca e do mesmo link de relato (onde o produto pode ser repetido)
+  const [{ data: allStores }, { data: allRoutes }] = await Promise.all([
+    supabase.from("stores").select("id, name, route_id, active"),
+    supabase.from("delivery_routes").select("id, unit_id"),
+  ]);
+  const unitOfRoute = new Map(((allRoutes ?? []) as { id: string; unit_id: string }[]).map((r) => [r.id, r.unit_id]));
+  const linkStores: LinkStore[] = ((allStores ?? []) as { id: string; name: string; route_id: string; active: boolean }[]).map((x) => ({
+    id: x.id,
+    name: x.name,
+    unitId: unitOfRoute.get(x.route_id) ?? null,
+    active: x.active,
+  }));
+  const sameLink = sameLinkStores(linkStores.find((x) => x.id === id) ?? { id, name: (store as Store).name, unitId: null, active: true }, linkStores);
+  const { data: othersMins } =
+    sameLink.length > 0 && addable.length > 0
+      ? await supabase.from("store_product_mins").select("store_id, product_id").in("store_id", sameLink.map((x) => x.id)).in("product_id", addable.map((p) => p.id))
+      : { data: [] as { store_id: string; product_id: string }[] };
+  const hasByStore = new Map<string, string[]>();
+  for (const r of (othersMins ?? []) as { store_id: string; product_id: string }[]) hasByStore.set(r.store_id, [...(hasByStore.get(r.store_id) ?? []), r.product_id]);
+  const others = sameLink
+    .map((x) => ({ id: x.id, name: x.name, hasProductIds: hasByStore.get(x.id) ?? [] }));
+
   const sectorsById = Object.fromEntries(((sectors ?? []) as Sector[]).map((s) => [s.id, s]));
   const minsByProduct = Object.fromEntries(
     ((mins ?? []) as StoreProductMin[]).map((m) => [m.product_id, m.min_quantity])
@@ -74,6 +107,14 @@ export default async function EstoqueMinimoPage({
           {canHide && " Desmarque “Mostrar no link de envio” para ocultar um produto do formulário desta loja."}
         </p>
       </div>
+
+      <AddStoreProduct
+        storeId={id}
+        storeName={(store as Store).name}
+        brandLabel={BRAND_LABEL[storeBrandOf((store as Store).name)]}
+        products={addable}
+        others={others}
+      />
 
       {withoutMinimums && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
