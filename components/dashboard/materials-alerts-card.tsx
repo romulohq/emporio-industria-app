@@ -3,8 +3,8 @@ import { AlertOctagon, CheckCircle2, ChevronRight, PackageX, ShoppingBasket, Tru
 import { createClient } from "@/lib/supabase/server";
 import { fortalezaDateISO } from "@/lib/dates";
 import { Card, CardContent, CardHeader, CardIcon, CardTitle } from "@/components/ui/card";
-import { zeroedMaterials } from "@/lib/compras/alerts";
-import { daysLate, isLate, type ReceivingItem } from "@/lib/compras/purchases";
+import { shouldAlertLate, zeroedMaterials } from "@/lib/compras/alerts";
+import { daysLate, type ReceivingItem } from "@/lib/compras/purchases";
 import { displayName } from "@/lib/compras/stock-materials";
 import type { PurchaseItem } from "@/lib/types/database.types";
 
@@ -55,7 +55,7 @@ export async function MaterialsAlertsCard() {
       };
       return { item, days: daysLate(item, today) };
     })
-    .filter((r) => isLate(r.item, today))
+    .filter((r) => shouldAlertLate(r.item, today))
     .sort((a, b) => b.days - a.days || a.item.name.localeCompare(b.item.name, "pt-BR"));
 
   const allClear = zeroed.length === 0 && late.length === 0;

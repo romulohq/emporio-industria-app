@@ -35,6 +35,11 @@ export type DraftRow = {
 const DEFAULT_LEAD_DAYS = 3;
 const LEAD_DAY_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1);
 const EMPTY: DraftRow = { hidden: false, flagged: false, supplierId: null, quantity: null, unit: null, leadDays: DEFAULT_LEAD_DAYS, ordered: false };
+/** Quantidade sugerida para comprar: o que falta para chegar ao mínimo (vazia quando não falta nada ou não há contagem). */
+function suggestedQuantity(row: ReportRow): number | null {
+  const cov = row.stock === null ? null : coverageOf(row.stock, row.min);
+  return cov && cov.missing > 0 ? cov.missing : null;
+}
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -72,15 +77,25 @@ export function PurchaseReport({
 
   const supplierById = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
   const draftOf = (id: string): DraftRow => drafts[id] ?? EMPTY;
+  const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
 
   /** Aplica a mudança na tela na hora e salva no servidor; se o servidor recusar, volta ao que estava. */
   async function apply(ids: string[], patch: Patch) {
     if (ids.length === 0) return;
     const before = draftsRef.current;
     const next = { ...before };
+    // ao marcar "pedido feito" sem quantidade digitada, vale a quantidade sugerida (o que falta para o mínimo)
+    const quantities: Record<string, number> = {};
+    if (patch.ordered === true && patch.quantity === undefined) {
+      for (const id of ids) {
+        const row = rowById.get(id);
+        const sug = row ? suggestedQuantity(row) : null;
+        if (sug !== null && (before[id] ?? EMPTY).quantity === null) quantities[id] = sug;
+      }
+    }
     for (const id of ids) {
       const cur = before[id] ?? EMPTY;
-      const merged = { ...cur, ...patch };
+      const merged = { ...cur, ...patch, ...(quantities[id] !== undefined ? { quantity: quantities[id] } : {}) };
       // trocar o fornecedor desfaz o "pedido feito" (o servidor faz o mesmo)
       if (patch.supplierId !== undefined && patch.ordered === undefined) merged.ordered = false;
       next[id] = merged;
@@ -97,7 +112,7 @@ export function PurchaseReport({
     if (patch.leadDays !== undefined) server.lead_days = patch.leadDays;
     if (patch.ordered !== undefined) server.ordered = patch.ordered;
     try {
-      const result = await saveDraftItems({ material_ids: ids, patch: server });
+      const result = await saveDraftItems({ material_ids: ids, patch: server, quantities });
       if (result.error) throw new Error(result.error);
     } catch (e) {
       draftsRef.current = before;
@@ -261,13 +276,8 @@ export function PurchaseReport({
   return (
     <div className="space-y-3">
       {/* progresso do pedido e finalização */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-          <Stat label="No pedido" value={progress.inOrder} />
-          <Stat label="Com fornecedor" value={`${progress.withSupplier}/${progress.inOrder}`} tone={progress.allRelated ? "good" : undefined} />
-          <Stat label="Pedidos feitos" value={progress.ordered} tone={progress.ordered > 0 ? "good" : undefined} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-neutral-200 bg-white p-3">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {relatedNotOrderedIds.length > 0 && (
             <button
               type="button"
@@ -362,10 +372,11 @@ export function PurchaseReport({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
+          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
             <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Selecionar todos os itens da lista" className="h-4 w-4 accent-orange-600" />
             <span>Item</span>
             <span className="text-right">Estoque</span>
+            <span className="text-right">Estoque mínimo</span>
             <span>Fornecedor</span>
             <span>Quantidade</span>
             <span>Prazo</span>
@@ -489,15 +500,6 @@ export function PurchaseReport({
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number | string; tone?: "good" }) {
-  return (
-    <span className="flex items-baseline gap-1.5">
-      <span className={`text-lg font-bold tabular-nums ${tone === "good" ? "text-green-700" : "text-neutral-900"}`}>{value}</span>
-      <span className="text-xs text-neutral-500">{label}</span>
-    </span>
-  );
-}
-
 function BulkButton({ onClick, icon, label }: { onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
     <button type="button" onClick={onClick} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
@@ -524,7 +526,7 @@ function ReportItem({
 }) {
   const cov = row.stock === null ? null : coverageOf(row.stock, row.min);
   const level: CoverageLevel = cov?.level ?? "none";
-  const suggested = cov && cov.missing > 0 ? cov.missing : null;
+  const suggested = suggestedQuantity(row);
   const unit = draft.unit ?? row.unit;
   const mine = suppliers.filter((s) => row.supplierIds.includes(s.id));
   const others = suppliers.filter((s) => !row.supplierIds.includes(s.id));
@@ -532,7 +534,7 @@ function ReportItem({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem] ${
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem] ${
         selected ? "bg-orange-50/50" : draft.ordered ? "bg-green-50/40" : ""
       } ${draft.hidden ? "opacity-60" : ""}`}
     >
@@ -544,9 +546,6 @@ function ReportItem({
           <span className="truncate text-sm font-medium text-neutral-900">{row.name}</span>
           {draft.flagged && <Flag className="h-3.5 w-3.5 shrink-0 fill-orange-500 text-orange-500" aria-label="Marcado" />}
         </div>
-        <p className="mt-0.5 pl-4 text-xs text-neutral-400">
-          mín. {fmt(row.min)} {row.unit}
-        </p>
       </div>
 
       <div className="text-right">
@@ -567,6 +566,12 @@ function ReportItem({
           </>
         )}
       </div>
+
+      <p className="text-right text-base tabular-nums text-neutral-700" title="Estoque mínimo">
+        <span className="mr-1 text-xs text-neutral-400 md:hidden">mín.</span>
+        {fmt(row.min)}
+        <span className="ml-1 text-sm text-neutral-500">{row.unit}</span>
+      </p>
 
       <select
         value={draft.supplierId ?? ""}

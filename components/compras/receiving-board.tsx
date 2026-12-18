@@ -56,13 +56,11 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
   const groups = useMemo(() => {
     const list = groupBySupplier(visible).map((g) => ({
       ...g,
-      // atrasados primeiro, depois os que aguardam, depois o resto, mantendo a ordem do pedido
-      items: [...g.items].sort((a, b) => rank(a, today) - rank(b, today) || a.position - b.position),
+      // a ordem não depende da situação: marcar recebido/aguardando não muda o item de lugar
+      items: [...g.items].sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate) || a.position - b.position || a.id.localeCompare(b.id)),
     }));
-    // fornecedores com pendência primeiro (os com atraso no topo)
-    const weight = (g: (typeof list)[number]) => (g.items.some((i) => isLate(i, today)) ? 0 : g.items.some((i) => i.status === "aguardando") ? 1 : 2);
-    return list.sort((a, b) => weight(a) - weight(b) || a.supplierName.localeCompare(b.supplierName, "pt-BR"));
-  }, [visible, today]);
+    return list.sort((a, b) => a.supplierName.localeCompare(b.supplierName, "pt-BR"));
+  }, [visible]);
 
   async function setStatus(ids: string[], status: PurchaseStatus) {
     const before = local;
@@ -218,12 +216,11 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                     return (
                       <li
                         key={i.id}
-                        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-3 py-2 last:border-b-0 md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] ${late > 0 ? "bg-red-50/40" : ""}`}
+                        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-3 py-2 last:border-b-0 md:grid md:grid-cols-[minmax(0,1.2fr)_7rem_minmax(0,1.4fr)_auto_auto] ${late > 0 ? "bg-red-50/40" : ""}`}
                       >
                         <div className="min-w-0 flex-1 md:flex-none">
                           <p className="truncate text-sm font-medium text-neutral-900">{i.name}</p>
                           <p className="flex flex-wrap items-center gap-x-2 text-xs text-neutral-500">
-                            <span className="tabular-nums">{qtyLabel(i.quantity, i.unit)}</span>
                             {i.status === "recebido" && i.receivedQuantity !== null && i.receivedQuantity !== i.quantity && (
                               <span className="font-medium text-amber-700">chegou {qtyLabel(i.receivedQuantity, i.unit)}</span>
                             )}
@@ -234,6 +231,16 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             )}
                           </p>
                         </div>
+                        <p className="text-sm tabular-nums max-md:order-2" title="Quantidade pedida">
+                          {i.quantity === null ? (
+                            <span className="text-xs text-neutral-400">sem quantidade</span>
+                          ) : (
+                            <>
+                              <span className="font-semibold text-neutral-900">{fmt(i.quantity)}</span>
+                              <span className="ml-1 text-neutral-500">{i.unit ?? ""}</span>
+                            </>
+                          )}
+                        </p>
                         <NoteInput
                           item={i}
                           onSaved={(note) => setLocal((cur) => cur.map((x) => (x.id === i.id ? { ...x, note } : x)))}
@@ -322,7 +329,6 @@ function NoteInput({ item, onSaved, onError }: { item: ReceivingItem; onSaved: (
   );
 }
 
-const rank = (i: ReceivingItem, today: string) => (isLate(i, today) ? 0 : i.status === "aguardando" ? 1 : i.status === "faltou" ? 2 : 3);
 
 function Kpi({ label, value, hint, icon, tone }: { label: string; value: number; hint: string; icon: React.ReactNode; tone: "red" | "amber" | "green" | "neutral" }) {
   const styles = {

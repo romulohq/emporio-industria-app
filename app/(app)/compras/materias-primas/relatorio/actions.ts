@@ -20,18 +20,24 @@ const patchSchema = z
   })
   .partial();
 
-const saveSchema = z.object({ material_ids: z.array(z.string().uuid()).min(1).max(400), patch: patchSchema });
+const saveSchema = z.object({
+  material_ids: z.array(z.string().uuid()).min(1).max(400),
+  patch: patchSchema,
+  /** quantidade sugerida por item: só vale para quem ainda não tem quantidade (ao marcar "pedido feito") */
+  quantities: z.record(z.string().uuid(), z.number().min(0).max(100_000_000)).optional(),
+});
 
 /** Salva o que mudou em um ou mais itens do Relatório de compras (oculto, marcado, fornecedor, quantidade, pedido feito). */
 export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
   await requireComprasAccess("compras-materias");
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { error: "Dados inválidos." };
-  const { material_ids: ids, patch } = parsed.data;
+  const { material_ids: ids, patch, quantities = {} } = parsed.data;
   const supabase = await createClient();
 
-  const { data: current, error: readError } = await supabase.from("purchase_draft_items").select("material_id, supplier_id").in("material_id", ids);
+  const { data: current, error: readError } = await supabase.from("purchase_draft_items").select("material_id, supplier_id, quantity").in("material_id", ids);
   if (readError) return { error: "Não foi possível salvar." };
+  const currentQuantity = new Map((current ?? []).map((r) => [r.material_id as string, r.quantity === null ? null : Number(r.quantity)]));
   const currentSupplier = new Map((current ?? []).map((r) => [r.material_id as string, (r.supplier_id as string | null) ?? null]));
 
   const changes: Record<string, unknown> = { ...patch, updated_at: new Date().toISOString() };
@@ -49,7 +55,14 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
 
   const { data, error } = await supabase
     .from("purchase_draft_items")
-    .upsert(ids.map((material_id) => ({ material_id, ...changes })), { onConflict: "material_id" })
+    .upsert(
+      ids.map((material_id) => {
+        const suggested = quantities[material_id];
+        const fill = suggested !== undefined && patch.quantity === undefined && (currentQuantity.get(material_id) ?? null) === null;
+        return { material_id, ...changes, ...(fill ? { quantity: suggested } : {}) };
+      }),
+      { onConflict: "material_id" }
+    )
     .select("material_id");
   // sem permissão no Compras o banco não dá erro: simplesmente não grava nenhuma linha
   if (error || !data || data.length === 0) return { error: "Não foi possível salvar. Verifique se você tem acesso ao menu Compras." };
@@ -70,8 +83,18 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
   if (error) return { error: "Não foi possível ler os pedidos." };
   if (!drafts || drafts.length === 0) return { error: "Nenhum item foi marcado como pedido feito ainda." };
 
+  // um item que ainda está aguardando de uma compra anterior não entra de novo (evita o mesmo item repetido no Recebimento)
+  const { data: waiting } = await supabase
+    .from("purchase_items")
+    .select("material_id")
+    .eq("status", "aguardando")
+    .in("material_id", drafts.map((d) => d.material_id as string));
+  const alreadyWaiting = new Set((waiting ?? []).map((w) => w.material_id as string));
+  const fresh = drafts.filter((d) => !alreadyWaiting.has(d.material_id as string));
+  if (fresh.length === 0) return { error: "Esses itens já estão aguardando no Recebimento em tempo real: não foi criada uma compra repetida." };
+
   const materialIds = drafts.map((d) => d.material_id as string);
-  const supplierIds = [...new Set(drafts.map((d) => d.supplier_id as string))];
+  const supplierIds = [...new Set(fresh.map((d) => d.supplier_id as string))];
   const [{ data: materials }, { data: suppliers }] = await Promise.all([
     supabase.from("stock_materials").select("id, name, unit, position").in("id", materialIds),
     supabase.from("suppliers").select("id, name").in("id", supplierIds),
@@ -88,7 +111,7 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
   if (batchError || !batch) return { error: "Não foi possível criar a compra." };
 
   // agrupados por fornecedor (alfabético) e, dentro de cada um, na ordem da lista de matérias-primas
-  const rows = drafts
+  const rows = fresh
     .map((d) => ({ d, m: material.get(d.material_id as string), supplier: supplierName.get(d.supplier_id as string) ?? "Fornecedor" }))
     .filter((r) => r.m)
     .sort((a, b) => a.supplier.localeCompare(b.supplier, "pt-BR") || Number(a.m!.position) - Number(b.m!.position))
