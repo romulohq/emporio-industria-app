@@ -385,6 +385,30 @@ export type Supplier = {
 
 export type StockMaterialSupplier = { material_id: string; supplier_id: string };
 
+export type Formulation = {
+  id: string;
+  name: string;
+  /** o item base é medido em kg ou em peças */
+  base_unit: "kg" | "peça";
+  base_raw_material_id: string | null;
+  notes: string | null;
+  active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FormulationItem = {
+  id: string;
+  formulation_id: string;
+  position: number;
+  subproduct_id: string | null;
+  raw_material_id: string | null;
+  /** quantidade para 1 kg (ou 1 peça) do item base */
+  quantity: number;
+  unit: string;
+};
+
 export type PurchaseStatus = "aguardando" | "recebido" | "faltou";
 
 export type PurchaseDraftItem = {
@@ -628,6 +652,18 @@ export type Database = {
         Row: { key: string; value: string; updated_at: string };
         Insert: { key: string; value: string; updated_at?: string };
         Update: { key?: string; value?: string; updated_at?: string };
+        Relationships: Relationship[];
+      };
+      formulations: {
+        Row: Formulation;
+        Insert: Partial<Formulation>;
+        Update: Partial<Formulation>;
+        Relationships: Relationship[];
+      };
+      formulation_items: {
+        Row: FormulationItem;
+        Insert: Partial<FormulationItem>;
+        Update: Partial<FormulationItem>;
         Relationships: Relationship[];
       };
       stock_materials: {
