@@ -2,7 +2,7 @@
 const LOOKS = [
   { bg: "#f08a3c", skin: "#e8a779", hair: "#2b2230", shirt: "#37c6dd" },
   { bg: "#2fa39b", skin: "#e8a779", hair: "#d9602f", shirt: "#f2c53d" },
-  { bg: "#7b6be0", skin: "#c98a5e", hair: "#1f1b24", shirt: "#f0f0ea" },
+  { bg: "#7b6be0", skin: "#c98a5e", hair: "#1f1b24", shirt: "#f0f0ea", mark: "#c98a5e" },
   { bg: "#e5677d", skin: "#f1bf98", hair: "#6b3f26", shirt: "#2f6fb5" },
   { bg: "#4f9d5d", skin: "#a8683f", hair: "#18151a", shirt: "#f08a3c" },
   { bg: "#3a78c9", skin: "#f1bf98", hair: "#c9a14a", shirt: "#d9453d" },
@@ -40,6 +40,16 @@ export function DriverAvatar({ index, size = 72, className = "" }: { index: numb
 }
 
 export const DRIVER_LOOK_COUNT = LOOKS.length;
+
+/**
+ * Cores da fita do dia, tiradas do boneco: "a caminho" usa a cor do fundo e "na loja" a da camisa
+ * (quando a camisa é clara demais para aparecer na fita, vale a cor da pele). Sem boneco, cinzas.
+ */
+export function driverTimelineColors(index: number | null): { travel: string; store: string } {
+  if (index === null) return { travel: "#a3a3a3", store: "#737373" };
+  const look: { bg: string; shirt: string; mark?: string } = LOOKS[((index % LOOKS.length) + LOOKS.length) % LOOKS.length];
+  return { travel: look.bg, store: look.mark ?? look.shirt };
+}
 
 /** Cor de destaque do motorista (a do fundo do boneco), para a linha de progresso. */
 export function driverAccent(index: number | null): string {

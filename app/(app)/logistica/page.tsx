@@ -6,6 +6,7 @@ import { buildTimeline } from "@/lib/logistics/timeline";
 import {
   DriverAvatar,
   driverAccent,
+  driverTimelineColors,
 } from "@/components/logistics/driver-avatar";
 import { fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
@@ -281,8 +282,8 @@ function TripCard({
           ? {
               main: state.next.name,
               note: left
-                ? `saiu às ${formatClock(left)}`
-                : "primeira parada, ainda não saiu",
+                ? `saiu da Fábrica Osório às ${formatClock(left)}`
+                : "primeira parada, ainda não saiu da Fábrica",
             }
           : state.kind === "finished"
             ? { main: "Rota concluída", note: lastDoneNote(stops) }
@@ -324,12 +325,17 @@ function TripCard({
               <span className="text-neutral-400">sem veículo</span>
             )}
           </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-neutral-100">
-            <div
-              className="h-full rounded-full transition-all"
-              style={{ width: `${percent}%`, backgroundColor: accent }}
-            />
-          </div>
+          {timeline ? (
+            <TripTimeline timeline={timeline} colors={driverTimelineColors(look)} />
+          ) : (
+            // outras rotas do mesmo motorista (sem linha do tempo) mantêm a barra de progresso
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-neutral-100">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{ width: `${percent}%`, backgroundColor: accent }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="shrink-0 text-right">
@@ -341,8 +347,6 @@ function TripCard({
           </p>
         </div>
       </div>
-
-      {timeline && <TripTimeline timeline={timeline} />}
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-b-2xl border-t border-neutral-200 bg-neutral-200 sm:grid-cols-4">
         <Stat label="Lojas entregues" value={String(counts.delivered)} />

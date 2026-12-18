@@ -10,7 +10,7 @@ export type TimelineSegment = { kind: "store" | "travel"; start: number; end: nu
 
 export type Timeline = {
   segments: TimelineSegment[];
-  /** Minutos do dia (horário de Fortaleza) onde o eixo começa e termina, em horas cheias. */
+  /** Minutos do dia (horário de Fortaleza) onde o eixo começa (a saída do motorista) e termina (hora cheia). */
   axisStart: number;
   axisEnd: number;
   /** Do primeiro movimento até o último (ou até agora, se a rota está andando). */
@@ -81,7 +81,8 @@ export function buildTimeline(input: {
   const last = Math.max(...raw.map((s) => s.end));
   const startMin = minuteOfDay(first);
   const endMin = Math.min(1440, startMin + Math.round((last - first) / 60000));
-  const axisStart = Math.max(0, Math.floor(startMin / 60) * 60 - 60);
+  // o eixo começa na hora em que o motorista saiu, sem horas vazias antes dela
+  const axisStart = startMin;
   const axisEnd = Math.min(1440, Math.max(axisStart + 6 * 60, Math.ceil(endMin / 60) * 60 + 60));
 
   return {

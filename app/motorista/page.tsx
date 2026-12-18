@@ -205,11 +205,14 @@ function CurrentStop({
           </>
         ) : !started ? (
           <>
+            <p className="mb-3 rounded-xl bg-neutral-50 px-3 py-2.5 text-sm font-semibold text-neutral-700">
+              Saída: Fábrica Osório <span className="text-neutral-400">→</span> {stop.name}
+            </p>
             <LocatedButton kind="start" tripId={tripId} className="uppercase text-white" style={{ backgroundColor: color }}>
-              Iniciar viagem
+              Saí da Fábrica Osório
             </LocatedButton>
             <p className="mt-2 text-center text-xs text-neutral-400">
-              Toque ao sair para a rota. O app passa a enviar a sua localização enquanto estiver aberto.
+              Toque na hora em que sair da Fábrica Osório rumo à primeira loja. O app passa a enviar a sua localização enquanto estiver aberto.
             </p>
           </>
         ) : (

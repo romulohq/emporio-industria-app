@@ -1,43 +1,33 @@
 import { formatTotal, type Timeline } from "@/lib/logistics/timeline";
 
-const COLORS = { store: "#34b88a", travel: "#5b86e0" } as const;
 const LABELS = { store: "Na loja", travel: "A caminho" } as const;
 
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 /**
- * Linha do tempo discreta do motorista no dia (como o ponto do Sesame): as horas em cima, uma barra fina com os
- * trechos "na loja" e "a caminho" e o tempo total à esquerda. O trecho em andamento pisca de leve.
+ * Linha do tempo discreta do motorista no dia (como o ponto do Sesame): uma barra fina com os
+ * trechos "na loja" e "a caminho" começando na saída do motorista, as horas embaixo e o tempo total na legenda. Fica no cabeçalho do motorista, no lugar da barra de progresso, nas cores do boneco dele. O trecho em andamento pisca de leve.
  */
-export function TripTimeline({ timeline }: { timeline: Timeline }) {
+export function TripTimeline({ timeline, colors }: { timeline: Timeline; colors: { travel: string; store: string } }) {
   const { axisStart, axisEnd, segments, totalMinutes, positionAt, live } = timeline;
   const span = axisEnd - axisStart;
   const pct = (minute: number) => ((minute - axisStart) / span) * 100;
   const step = span <= 480 ? 60 : 120;
   const ticks: number[] = [];
-  for (let m = Math.ceil(axisStart / step) * step; m <= axisEnd; m += step) ticks.push(m);
+  // a primeira marca é a hora da saída da Fábrica Osório; as horas cheias só entram se couberem sem encostar nela
+  for (let m = Math.ceil(axisStart / step) * step; m <= axisEnd; m += step) if (pct(m) >= 16) ticks.push(m);
   const showPosition = positionAt !== null && positionAt >= axisStart && positionAt <= axisEnd;
 
   return (
-    <div className="grid grid-cols-[4.25rem_1fr] items-end gap-3 px-5 pb-3.5" aria-label="Linha do tempo do dia">
-      <p className="pb-px text-xs font-medium tabular-nums text-neutral-500" title="Tempo total desde a saída">
-        {formatTotal(totalMinutes)}
-      </p>
+    <div className="mt-3" aria-label="Linha do tempo do dia">
       <div>
-        <div className="relative mb-1 h-3 text-[10px] leading-3 text-neutral-400">
-          {ticks.map((m) => (
-            <span key={m} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${pct(m)}%` }}>
-              {Math.floor(m / 60)}:00
-            </span>
-          ))}
-        </div>
         <div className="relative h-2 rounded-full bg-neutral-100">
           {segments.map((s, i) => (
             <span
               key={i}
-              title={`${LABELS[s.kind]} · ${clock(s.start)} – ${clock(s.end)} (${formatTotal(Math.max(0, s.end - s.start))})${s.live ? " · agora" : ""}`}
+              title={`${i === 0 && s.kind === "travel" ? "Fábrica Osório → 1ª loja" : LABELS[s.kind]} · ${clock(s.start)} – ${clock(s.end)} (${formatTotal(Math.max(0, s.end - s.start))})${s.live ? " · agora" : ""}`}
               className={`absolute inset-y-0 rounded-full ${s.live ? "animate-pulse" : ""}`}
-              style={{ left: `${pct(s.start)}%`, width: `${Math.max(0.7, pct(s.end) - pct(s.start))}%`, backgroundColor: COLORS[s.kind] }}
+              style={{ left: `${pct(s.start)}%`, width: `${Math.max(0.7, pct(s.end) - pct(s.start))}%`, backgroundColor: colors[s.kind] }}
             />
           ))}
           {showPosition && (
@@ -48,10 +38,24 @@ export function TripTimeline({ timeline }: { timeline: Timeline }) {
             />
           )}
         </div>
-        <div className="mt-1 flex items-center gap-3 text-[10px] text-neutral-400">
+        <div className="relative mt-1.5 h-3 text-[10px] leading-3 text-neutral-400">
+          <span className="absolute left-0 font-semibold tabular-nums text-neutral-600" title="Saída da Fábrica Osório">
+            {clock(axisStart)}
+            <span className="ml-1 hidden font-normal text-neutral-400 sm:inline">Fábrica Osório</span>
+          </span>
+          {ticks.map((m) => (
+            <span key={m} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${pct(m)}%` }}>
+              {Math.floor(m / 60)}:00
+            </span>
+          ))}
+        </div>
+        <div className="mt-1.5 flex items-center gap-3 text-[10px] text-neutral-400">
+          <span className="font-medium tabular-nums text-neutral-500" title="Tempo total desde a saída">
+            {formatTotal(totalMinutes)}
+          </span>
           {(["store", "travel"] as const).map((kind) => (
             <span key={kind} className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS[kind] }} />
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: colors[kind] }} />
               {LABELS[kind]}
             </span>
           ))}

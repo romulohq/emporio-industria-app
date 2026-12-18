@@ -32,8 +32,8 @@ describe("buildTimeline", () => {
     ]);
     expect(t.live).toBe(true);
     expect(t.totalMinutes).toBe(120);
-    expect(t.axisStart).toBe(8 * 60);
-    expect(t.axisEnd).toBe(14 * 60);
+    expect(t.axisStart).toBe(9 * 60); // começa na saída, sem horas vazias antes
+    expect(t.axisEnd).toBe(15 * 60);
   });
 
   it("na loja agora: o trecho aberto cresce até agora", () => {
