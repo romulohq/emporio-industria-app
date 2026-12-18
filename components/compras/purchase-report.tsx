@@ -375,8 +375,8 @@ export function PurchaseReport({
           <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
             <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Selecionar todos os itens da lista" className="h-4 w-4 accent-orange-600" />
             <span>Item</span>
-            <span className="text-right">Estoque</span>
             <span className="text-right">Estoque mínimo</span>
+            <span className="text-right">Estoque</span>
             <span>Fornecedor</span>
             <span>Quantidade</span>
             <span>Prazo</span>
@@ -548,6 +548,12 @@ function ReportItem({
         </div>
       </div>
 
+      <p className="text-right text-base tabular-nums text-neutral-700" title="Estoque mínimo">
+        <span className="mr-1 text-xs text-neutral-400 md:hidden">mín.</span>
+        {fmt(row.min)}
+        <span className="ml-1 text-sm text-neutral-500">{row.unit}</span>
+      </p>
+
       <div className="text-right">
         {row.stock === null ? (
           <span className="text-sm text-neutral-300">—</span>
@@ -566,12 +572,6 @@ function ReportItem({
           </>
         )}
       </div>
-
-      <p className="text-right text-base tabular-nums text-neutral-700" title="Estoque mínimo">
-        <span className="mr-1 text-xs text-neutral-400 md:hidden">mín.</span>
-        {fmt(row.min)}
-        <span className="ml-1 text-sm text-neutral-500">{row.unit}</span>
-      </p>
 
       <select
         value={draft.supplierId ?? ""}
