@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
+import { cycleIsDue, incidentKind, isWeekday, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
+import { daysLate } from "@/lib/compras/purchases";
+import { loadOpenIncidents } from "@/lib/compras/incidents";
+import { PURCHASE_DAY_KEY, readPurchaseDay } from "@/lib/compras/purchase-day";
+import type { PurchaseIncidentResolution } from "@/lib/types/database.types";
 
 export type PurchaseResult = { error?: string; saved?: number; items?: number; suppliers?: number };
 
@@ -73,6 +79,13 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
 export async function finalizePurchases(): Promise<PurchaseResult> {
   const { userId } = await requireComprasAccess("compras-materias");
   const supabase = await createClient();
+
+  // as incidências do ciclo anterior precisam de devolutiva antes de finalizar
+  const { data: cycle } = await supabase.from("purchase_cycles").select("started_at, legacy").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (cycle && !cycle.legacy) {
+    const open = await loadOpenIncidents(supabase, cycle.started_at as string, fortalezaDateISO());
+    if (open.length > 0) return { error: `Registre a devolutiva das ${open.length} incidência(s) do ciclo anterior antes de finalizar as compras.` };
+  }
 
   const { data: drafts, error } = await supabase
     .from("purchase_draft_items")
@@ -143,4 +156,209 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
   revalidatePath("/compras/materias-primas/relatorio");
   revalidatePath("/compras/materias-primas/recebimento");
   return { items: rows.length, suppliers: supplierIds.length };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ciclo de compras
+
+/** Só administradores escolhem o dia da compra. */
+export async function setPurchaseDay(day: string | null): Promise<PurchaseResult> {
+  const { profile } = await requireComprasAccess("compras-materias");
+  if (!profile.is_admin) return { error: "Só administradores podem mudar o dia da compra." };
+  const admin = createAdminClient();
+  if (day === null || day === "") {
+    const { error } = await admin.from("app_settings").delete().eq("key", PURCHASE_DAY_KEY);
+    if (error) return { error: "Não foi possível salvar." };
+  } else {
+    if (!isWeekday(day)) return { error: "Dia inválido." };
+    const { error } = await admin.from("app_settings").upsert({ key: PURCHASE_DAY_KEY, value: day, updated_at: new Date().toISOString() });
+    if (error) return { error: "Não foi possível salvar." };
+  }
+  revalidatePath("/compras/materias-primas/relatorio");
+  return {};
+}
+
+/** A última contagem de cada item (a mais recente), em ordem de data decrescente. */
+async function latestCounts(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data } = await supabase.from("stock_material_counts").select("material_id, quantity, count_date").order("count_date", { ascending: false }).limit(4000);
+  const last = new Map<string, { quantity: number; count_date: string }>();
+  for (const c of data ?? []) {
+    const id = c.material_id as string;
+    if (!last.has(id)) last.set(id, { quantity: Number(c.quantity), count_date: c.count_date as string });
+  }
+  return last;
+}
+
+async function writeStockSnapshot(supabase: Awaited<ReturnType<typeof createClient>>, cycleId: string): Promise<boolean> {
+  const [last, { data: materials }] = await Promise.all([latestCounts(supabase), supabase.from("stock_materials").select("id").eq("active", true)]);
+  const rows = (materials ?? [])
+    .map((m) => ({ id: m.id as string, c: last.get(m.id as string) }))
+    .filter((r) => r.c)
+    .map((r) => ({ cycle_id: cycleId, material_id: r.id, quantity: r.c!.quantity, count_date: r.c!.count_date }));
+  await supabase.from("purchase_cycle_stock").delete().eq("cycle_id", cycleId);
+  if (rows.length === 0) return true;
+  const { error } = await supabase.from("purchase_cycle_stock").insert(rows);
+  return !error;
+}
+
+/** "Iniciar compras": abre o ciclo novo, congela o último estoque contado e zera a lista de trabalho (os fornecedores ficam). */
+export async function startPurchaseCycle(): Promise<PurchaseResult> {
+  const { userId } = await requireComprasAccess("compras-materias");
+  const supabase = await createClient();
+  const today = fortalezaDateISO();
+
+  const [weekday, { data: latest }] = await Promise.all([
+    readPurchaseDay(),
+    supabase.from("purchase_cycles").select("cycle_date").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (!cycleIsDue(((latest?.cycle_date as string | undefined) ?? null), today, weekday)) return { error: "A compra desta semana já foi iniciada." };
+
+  // pedido feito e ainda não finalizado não pode ser jogado fora
+  const { data: ordered } = await supabase.from("purchase_draft_items").select("material_id").eq("ordered", true).eq("hidden", false).not("supplier_id", "is", null);
+  if (ordered && ordered.length > 0) {
+    return { error: `Há ${ordered.length} item(ns) com pedido feito que ainda não foram finalizados. Finalize as compras antes de iniciar a nova.` };
+  }
+
+  const { data: cycle, error } = await supabase.from("purchase_cycles").insert({ cycle_date: today, started_by: userId }).select("id").single();
+  if (error || !cycle) return { error: error?.code === "23505" ? "A compra desta semana já foi iniciada." : "Não foi possível iniciar as compras." };
+  if (!(await writeStockSnapshot(supabase, cycle.id as string))) {
+    await supabase.from("purchase_cycles").delete().eq("id", cycle.id as string);
+    return { error: "Não foi possível guardar o estoque. Tente de novo." };
+  }
+
+  // a lista de trabalho recomeça: o fornecedor, o prazo e o que está oculto continuam
+  await supabase
+    .from("purchase_draft_items")
+    .update({ ordered: false, ordered_at: null, quantity: null, expected_date: null, flagged: false, updated_at: new Date().toISOString() })
+    .not("material_id", "is", null);
+
+  revalidatePath("/compras/materias-primas/relatorio");
+  return {};
+}
+
+/** "Atualizar estoque": troca o estoque congelado pela última contagem de cada item. */
+export async function refreshCycleStock(): Promise<PurchaseResult> {
+  await requireComprasAccess("compras-materias");
+  const supabase = await createClient();
+  const { data: cycle } = await supabase.from("purchase_cycles").select("id").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (!cycle) return { error: "Não há compra em andamento." };
+  if (!(await writeStockSnapshot(supabase, cycle.id as string))) return { error: "Não foi possível atualizar o estoque." };
+  await supabase.from("purchase_cycles").update({ stock_refreshed_at: new Date().toISOString() }).eq("id", cycle.id as string);
+  revalidatePath("/compras/materias-primas/relatorio");
+  return {};
+}
+
+const resolveSchema = z.object({
+  item_id: z.string().uuid(),
+  resolution: z.enum(["recomprar", "trocar_fornecedor", "ainda_chega", "ja_chegou", "cancelar"]),
+  new_expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+
+/** Registra a devolutiva de uma incidência e aplica o que ela pede (recomprar, nova previsão, marcar recebido...). */
+export async function resolveIncident(input: unknown): Promise<PurchaseResult> {
+  const { userId } = await requireComprasAccess("compras-materias");
+  const parsed = resolveSchema.safeParse(input);
+  if (!parsed.success) return { error: "Dados inválidos." };
+  const { item_id, resolution, new_expected_date, note } = parsed.data;
+  const supabase = await createClient();
+  const today = fortalezaDateISO();
+
+  const [{ data: cycle }, { data: item }] = await Promise.all([
+    supabase.from("purchase_cycles").select("id, started_at, legacy").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("purchase_items").select("*").eq("id", item_id).maybeSingle(),
+  ]);
+  if (!cycle || cycle.legacy || !item) return { error: "Incidência não encontrada." };
+  const { data: batch } = await supabase.from("purchase_batches").select("purchase_date, finalized_at").eq("id", item.batch_id).maybeSingle();
+  if (!batch || (batch.finalized_at as string) >= (cycle.started_at as string)) return { error: "Este item não é do ciclo anterior." };
+
+  const quantity = item.quantity === null ? null : Number(item.quantity);
+  const receivedQuantity = item.received_quantity === null ? null : Number(item.received_quantity);
+  const source = { status: item.status, expectedDate: item.expected_date as string | null, purchaseDate: batch.purchase_date as string, quantity, receivedQuantity };
+  const kind = incidentKind(source, today);
+  if (!kind) return { error: "Este item não tem mais incidência: atualize a tela." };
+  if (!resolutionsFor(kind).includes(resolution as PurchaseIncidentResolution)) return { error: "Essa devolutiva não vale para este tipo de incidência." };
+  if (resolution === "ainda_chega" && (!new_expected_date || new_expected_date < today)) return { error: "Informe a nova previsão de entrega (de hoje em diante)." };
+  if ((resolution === "recomprar" || resolution === "trocar_fornecedor") && !item.material_id) return { error: "Este item não está mais na lista de matérias-primas." };
+
+  // o registro entra primeiro: o índice único impede duas devolutivas ao mesmo tempo
+  const { data: incident, error: insertError } = await supabase
+    .from("purchase_incidents")
+    .insert({
+      cycle_id: cycle.id as string,
+      item_id,
+      material_id: item.material_id,
+      name: item.name,
+      supplier_id: item.supplier_id,
+      supplier_name: item.supplier_name,
+      kind,
+      ordered_quantity: quantity,
+      received_quantity: receivedQuantity,
+      unit: item.unit,
+      expected_date: item.expected_date,
+      days_late: kind === "nao_entregue" ? daysLate(source, today) : null,
+      resolution,
+      new_expected_date: resolution === "ainda_chega" ? (new_expected_date ?? null) : null,
+      note: note ? note : null,
+      resolved_by: userId,
+    })
+    .select("id")
+    .single();
+  if (insertError || !incident) return { error: insertError?.code === "23505" ? "Esta incidência já recebeu devolutiva." : "Não foi possível registrar a devolutiva." };
+
+  const now = new Date().toISOString();
+  let failed = false;
+  if (resolution === "ainda_chega") {
+    const { data } = await supabase
+      .from("purchase_items")
+      .update({ status: "aguardando", expected_date: new_expected_date, received_at: null, received_by: null, received_quantity: null, updated_at: now })
+      .eq("id", item_id)
+      .select("id");
+    failed = !data || data.length === 0;
+  } else if (resolution === "ja_chegou") {
+    const { data } = await supabase
+      .from("purchase_items")
+      .update({ status: "recebido", received_at: now, received_by: userId, received_quantity: null, updated_at: now })
+      .eq("id", item_id)
+      .select("id");
+    failed = !data || data.length === 0;
+  } else {
+    if (resolution === "recomprar" || resolution === "trocar_fornecedor") {
+      const { data } = await supabase
+        .from("purchase_draft_items")
+        .upsert(
+          {
+            material_id: item.material_id as string,
+            hidden: false,
+            ordered: false,
+            ordered_at: null,
+            expected_date: null,
+            supplier_id: resolution === "recomprar" ? (item.supplier_id as string | null) : null,
+            quantity: pendingQuantity(kind, quantity, receivedQuantity),
+            unit: item.unit as string | null,
+            updated_at: now,
+          },
+          { onConflict: "material_id" }
+        )
+        .select("material_id");
+      failed = !data || data.length === 0;
+    }
+    // o que não chegou deixa de ficar "aguardando" no Recebimento (a devolutiva já diz o que foi feito)
+    if (!failed && kind === "nao_entregue") {
+      const { data } = await supabase
+        .from("purchase_items")
+        .update({ status: "faltou", received_at: now, received_by: userId, received_quantity: null, updated_at: now })
+        .eq("id", item_id)
+        .select("id");
+      failed = !data || data.length === 0;
+    }
+  }
+  if (failed) {
+    await supabase.from("purchase_incidents").delete().eq("id", incident.id as string);
+    return { error: "Não foi possível aplicar a devolutiva. Verifique se você tem acesso ao menu Compras." };
+  }
+
+  revalidatePath("/compras/materias-primas/relatorio");
+  revalidatePath("/compras/materias-primas/recebimento");
+  return { saved: 1 };
 }

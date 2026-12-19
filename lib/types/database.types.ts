@@ -431,6 +431,41 @@ export type PurchaseDraftItem = {
   updated_at: string;
 };
 
+export type PurchaseCycle = {
+  id: string;
+  cycle_date: string;
+  started_at: string;
+  started_by: string | null;
+  stock_refreshed_at: string;
+  legacy: boolean;
+};
+
+export type PurchaseCycleStock = { cycle_id: string; material_id: string; quantity: number; count_date: string };
+
+export type PurchaseIncidentKind = "nao_entregue" | "faltou" | "chegou_menos";
+export type PurchaseIncidentResolution = "recomprar" | "trocar_fornecedor" | "ainda_chega" | "ja_chegou" | "cancelar";
+
+export type PurchaseIncident = {
+  id: string;
+  cycle_id: string | null;
+  item_id: string | null;
+  material_id: string | null;
+  name: string;
+  supplier_id: string | null;
+  supplier_name: string;
+  kind: PurchaseIncidentKind;
+  ordered_quantity: number | null;
+  received_quantity: number | null;
+  unit: string | null;
+  expected_date: string | null;
+  days_late: number | null;
+  resolution: PurchaseIncidentResolution;
+  new_expected_date: string | null;
+  note: string | null;
+  resolved_by: string | null;
+  resolved_at: string;
+};
+
 export type PurchaseBatch = { id: string; purchase_date: string; finalized_at: string; finalized_by: string | null };
 
 export type PurchaseItem = {
@@ -706,6 +741,24 @@ export type Database = {
         Row: PurchaseBatch;
         Insert: Partial<PurchaseBatch>;
         Update: Partial<PurchaseBatch>;
+        Relationships: Relationship[];
+      };
+      purchase_cycles: {
+        Row: PurchaseCycle;
+        Insert: Partial<PurchaseCycle>;
+        Update: Partial<PurchaseCycle>;
+        Relationships: Relationship[];
+      };
+      purchase_cycle_stock: {
+        Row: PurchaseCycleStock;
+        Insert: Partial<PurchaseCycleStock>;
+        Update: Partial<PurchaseCycleStock>;
+        Relationships: Relationship[];
+      };
+      purchase_incidents: {
+        Row: PurchaseIncident;
+        Insert: Partial<PurchaseIncident>;
+        Update: Partial<PurchaseIncident>;
         Relationships: Relationship[];
       };
       purchase_items: {

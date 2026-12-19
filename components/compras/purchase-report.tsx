@@ -6,6 +6,8 @@ import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeO
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
+import { PurchaseDaySelect, RefreshStockButton } from "@/components/compras/purchase-cycle-ui";
+import type { Weekday } from "@/lib/types/database.types";
 import { groupOrderForPrint, inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
 
 export type ReportRow = {
@@ -61,10 +63,22 @@ export function PurchaseReport({
   rows,
   suppliers,
   initialDrafts,
+  cycle,
+  purchaseDay,
+  isAdmin,
+  openIncidents,
+  incidents,
 }: {
   rows: ReportRow[];
   suppliers: SupplierOption[];
   initialDrafts: Record<string, DraftRow>;
+  /** ciclo de compras em andamento (null: ainda não há ciclo; o estoque acompanha a contagem) */
+  cycle: { stockLabel: string; purchaseDay: Weekday | null } | null;
+  purchaseDay: Weekday | null;
+  isAdmin: boolean;
+  /** incidências do ciclo anterior sem devolutiva: enquanto houver, não dá para finalizar */
+  openIncidents: number;
+  incidents: React.ReactNode;
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>(initialDrafts);
@@ -315,10 +329,15 @@ export function PurchaseReport({
   return (
     <div className="space-y-3">
       {/* 1) finalizar: a ação principal, sozinha no topo */}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+          {cycle && <span>Estoque congelado em {cycle.stockLabel}</span>}
+          {isAdmin && <PurchaseDaySelect value={purchaseDay} />}
+        </div>
         <button
           type="button"
-          disabled={progress.readyToFinalize === 0}
+          disabled={progress.readyToFinalize === 0 || openIncidents > 0}
+          title={openIncidents > 0 ? "Registre a devolutiva das incidências do ciclo anterior para finalizar" : undefined}
           onClick={() => setConfirming(true)}
           className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -326,6 +345,8 @@ export function PurchaseReport({
           Finalizar compras{progress.readyToFinalize > 0 ? ` (${progress.readyToFinalize})` : ""}
         </button>
       </div>
+
+      {incidents}
 
       {progress.readyToFinalize === 0 && (
         <p className="rounded-md bg-orange-50 px-3 py-2 text-sm text-orange-800">
@@ -379,6 +400,7 @@ export function PurchaseReport({
           <Printer className="h-4 w-4" />
           Imprimir
         </button>
+        {cycle && <RefreshStockButton />}
         <span className="md:hidden">
           <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} label="Ações em massa" />
         </span>
