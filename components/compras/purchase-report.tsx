@@ -132,11 +132,10 @@ export function PurchaseReport({
     let order = 0;
     for (const r of rows) {
       const d = drafts[r.id] ?? EMPTY;
-      if (d.hidden) continue;
       if (isLow(r)) low += 1;
       if (inOrder(d)) order += 1;
     }
-    return { all: rows.length - hiddenCount, low, order, hidden: hiddenCount };
+    return { all: rows.length, low, order, hidden: hiddenCount };
   }, [rows, drafts, hiddenCount]);
 
   // --- lista visível: filtro, pesquisa e classificação ---
@@ -145,7 +144,7 @@ export function PurchaseReport({
     const list = rows.filter((r) => {
       const d = drafts[r.id] ?? EMPTY;
       if (filter === "hidden") return d.hidden;
-      if (d.hidden) return false;
+      // item oculto continua na lista (apagado e sem edição); só não entra no pedido
       if (filter === "low" && !isLow(r)) return false;
       if (filter === "order" && !inOrder(d)) return false;
       return !needle || fold(r.name).includes(needle);
@@ -194,10 +193,10 @@ export function PurchaseReport({
   const bulkActions: BulkAction[] = [
     {
       label: "Marcar como pedido feito os itens que já têm fornecedor",
-      ids: visible.filter((r) => draftOf(r.id).supplierId !== null && !draftOf(r.id).ordered).map((r) => r.id),
+      ids: visible.filter((r) => !draftOf(r.id).hidden && draftOf(r.id).supplierId !== null && !draftOf(r.id).ordered).map((r) => r.id),
       patch: { ordered: true },
     },
-    { label: "Desfazer o pedido feito", ids: visible.filter((r) => draftOf(r.id).ordered).map((r) => r.id), patch: { ordered: false } },
+    { label: "Desfazer o pedido feito", ids: visible.filter((r) => !draftOf(r.id).hidden && draftOf(r.id).ordered).map((r) => r.id), patch: { ordered: false } },
   ];
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -616,7 +615,7 @@ function ReportItem({
     <div
       className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-4 py-1.5 transition-colors last:border-b-0 hover:bg-neutral-50/70 ${GRID} ${
         draft.ordered ? "bg-green-50/40" : ""
-      } ${draft.hidden ? "opacity-60" : ""}`}
+      } ${draft.hidden ? "[&>*:not(:last-child)]:pointer-events-none [&>*:not(:last-child)]:select-none [&>*:not(:last-child)]:opacity-35" : ""}`}
     >
       <div className="min-w-0 flex-1 md:flex-none">
         <div className="flex items-center gap-2">
@@ -648,7 +647,7 @@ function ReportItem({
       </p>
 
       <div className="flex items-center gap-1">
-        <QuantityInput value={draft.quantity} placeholder={suggested !== null ? fmt(suggested) : "Qtd."} onCommit={(q) => onChange({ quantity: q })} label={`Quantidade de ${row.name}`} />
+        <QuantityInput disabled={draft.hidden} value={draft.quantity} placeholder={suggested !== null ? fmt(suggested) : "Qtd."} onCommit={(q) => onChange({ quantity: q })} label={`Quantidade de ${row.name}`} />
         <input
           defaultValue={unit}
           key={unit}
@@ -658,6 +657,7 @@ function ReportItem({
             if (v && v !== unit) onChange({ unit: v });
           }}
           aria-label={`Medida de ${row.name}`}
+          disabled={draft.hidden}
           className="h-8 w-11 shrink-0 rounded-md border border-neutral-200 bg-white px-1 text-center text-base text-neutral-500 focus:border-orange-500 focus:outline-none sm:text-xs"
         />
       </div>
@@ -666,6 +666,7 @@ function ReportItem({
         value={draft.supplierId ?? ""}
         onChange={(e) => onChange({ supplierId: e.target.value || null })}
         aria-label={`Fornecedor de ${row.name}`}
+        disabled={draft.hidden}
         className={`h-8 w-full min-w-0 rounded-md border px-1.5 text-base sm:text-[13px] ${draft.supplierId ? "border-neutral-200 bg-white text-neutral-900" : "border-dashed border-neutral-300 bg-neutral-50 text-neutral-400"}`}
       >
         <option value="">Fornecedor…</option>
@@ -696,6 +697,7 @@ function ReportItem({
           value={draft.leadDays}
           onChange={(e) => onChange({ leadDays: Number(e.target.value) })}
           aria-label={`Prazo de entrega de ${row.name}, em dias`}
+          disabled={draft.hidden}
           className="w-full min-w-0 cursor-pointer appearance-none bg-transparent text-base outline-none sm:text-xs"
         >
           {LEAD_DAY_OPTIONS.map((d) => (
@@ -711,14 +713,14 @@ function ReportItem({
         <button
           type="button"
           onClick={() => onChange({ hidden: !draft.hidden })}
-          title={draft.hidden ? "Mostrar de novo" : "Ocultar"}
+          title={draft.hidden ? "Item oculto — clique para mostrar de novo" : "Ocultar"}
           className="rounded-md p-1 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600"
         >
           {draft.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
         <button
           type="button"
-          disabled={!canOrder && !draft.ordered}
+          disabled={draft.hidden || (!canOrder && !draft.ordered)}
           onClick={() => onChange({ ordered: !draft.ordered })}
           title={!canOrder ? "Relacione com um fornecedor para marcar o pedido" : draft.ordered ? "Pedido feito — clique para desfazer" : "Marcar pedido feito"}
           aria-pressed={draft.ordered}
@@ -734,7 +736,7 @@ function ReportItem({
 }
 
 /** Quantidade digitada: só vai para o servidor quando o campo perde o foco (ou Enter), não a cada tecla. */
-function QuantityInput({ value, placeholder, onCommit, label }: { value: number | null; placeholder: string; onCommit: (q: number | null) => void; label: string }) {
+function QuantityInput({ value, placeholder, onCommit, label, disabled }: { value: number | null; placeholder: string; onCommit: (q: number | null) => void; label: string; disabled?: boolean }) {
   const shown = value === null ? "" : String(value).replace(".", ",");
   const [text, setText] = useState(shown);
   const [prev, setPrev] = useState(shown);
@@ -760,6 +762,7 @@ function QuantityInput({ value, placeholder, onCommit, label }: { value: number 
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
       aria-label={label}
+      disabled={disabled}
       className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-right text-base tabular-nums placeholder:text-neutral-300 focus:border-orange-500 focus:outline-none sm:text-[13px]"
     />
   );
