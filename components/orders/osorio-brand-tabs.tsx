@@ -12,7 +12,7 @@ export function OsorioBrandTabs({ active }: { active: Brand }) {
           href={`/pedidos-osorio/${b.key}`}
           className={cn(
             "rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
-            active === b.key ? "bg-neutral-600 text-white" : "text-neutral-600 hover:text-neutral-900"
+            active === b.key ? "bg-[#6b5be6] text-white shadow-sm" : "text-neutral-600 hover:text-[#5a4bd1]"
           )}
         >
           Pedidos {b.label}
