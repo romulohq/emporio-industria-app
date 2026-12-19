@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeOff, Eye, Flag, Printer, Search, ShoppingBag, Truck, X } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeOff, Eye, Printer, Search, ShoppingBag, Truck, X } from "lucide-react";
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
@@ -44,9 +44,12 @@ const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigit
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-type Filter = "all" | "low" | "flagged" | "hidden" | "order";
+type Filter = "all" | "low" | "hidden" | "order";
 type Sort = "setor" | "nome" | "estoque" | "fornecedor";
 type Patch = Partial<DraftRow>;
+
+/** Colunas da lista (uma linha por item): o nome ganha o espaço que sobra e pode quebrar em duas linhas. */
+const GRID = "md:grid md:grid-cols-[minmax(9.5rem,2.2fr)_4.25rem_6.5rem_7.25rem_minmax(7.5rem,1.2fr)_5.5rem_5rem] md:gap-x-2";
 
 const LEVEL_DOT: Record<CoverageLevel, string> = { ok: "bg-green-500", warn: "bg-amber-400", low: "bg-red-500", none: "bg-neutral-300" };
 
@@ -65,7 +68,6 @@ export function PurchaseReport({
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>(initialDrafts);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("setor");
   const [query, setQuery] = useState("");
@@ -127,16 +129,14 @@ export function PurchaseReport({
   const isLow = (r: ReportRow) => r.stock !== null && r.min > 0 && r.stock < r.min;
   const counts = useMemo(() => {
     let low = 0;
-    let flagged = 0;
     let order = 0;
     for (const r of rows) {
       const d = drafts[r.id] ?? EMPTY;
       if (d.hidden) continue;
       if (isLow(r)) low += 1;
-      if (d.flagged) flagged += 1;
       if (inOrder(d)) order += 1;
     }
-    return { all: rows.length - hiddenCount, low, flagged, order, hidden: hiddenCount };
+    return { all: rows.length - hiddenCount, low, order, hidden: hiddenCount };
   }, [rows, drafts, hiddenCount]);
 
   // --- lista visível: filtro, pesquisa e classificação ---
@@ -147,7 +147,6 @@ export function PurchaseReport({
       if (filter === "hidden") return d.hidden;
       if (d.hidden) return false;
       if (filter === "low" && !isLow(r)) return false;
-      if (filter === "flagged" && !d.flagged) return false;
       if (filter === "order" && !inOrder(d)) return false;
       return !needle || fold(r.name).includes(needle);
     });
@@ -199,8 +198,6 @@ export function PurchaseReport({
       patch: { ordered: true },
     },
     { label: "Desfazer o pedido feito", ids: visible.filter((r) => draftOf(r.id).ordered).map((r) => r.id), patch: { ordered: false } },
-    { label: "Marcar todos com a bandeira", ids: visible.filter((r) => !draftOf(r.id).flagged).map((r) => r.id), patch: { flagged: true } },
-    { label: "Tirar a bandeira de todos", ids: visible.filter((r) => draftOf(r.id).flagged).map((r) => r.id), patch: { flagged: false } },
   ];
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -219,21 +216,6 @@ export function PurchaseReport({
       return next;
     });
   }
-
-  // --- seleção ---
-  function toggleRow(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-  const allVisibleSelected = visible.length > 0 && visible.every((r) => selected.has(r.id));
-  function toggleAllVisible() {
-    setSelected(allVisibleSelected ? new Set() : new Set(visible.map((r) => r.id)));
-  }
-  const selectedIds = [...selected].filter((id) => visible.some((r) => r.id === id));
 
   async function copyOrder(sectionKey: string, supplierLabel: string, list: ReportRow[]) {
     const items = list
@@ -327,7 +309,6 @@ export function PurchaseReport({
   const FILTERS: { key: Filter; label: string }[] = [
     { key: "all", label: "Todos" },
     { key: "low", label: "Abaixo do mínimo" },
-    { key: "flagged", label: "Marcados" },
     { key: "hidden", label: "Ocultos" },
     { key: "order", label: "No pedido" },
   ];
@@ -431,12 +412,12 @@ export function PurchaseReport({
           {filter === "hidden" ? "Nenhum item oculto." : "Nenhum item neste filtro."}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_9.5rem_minmax(11rem,1.1fr)_7.5rem_6.5rem]">
-            <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Selecionar todos os itens da lista" className="h-4 w-4 accent-orange-600" />
+        <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+          <div className="md:min-w-[47rem]">
+          <div className={`hidden items-center border-b border-neutral-200 bg-neutral-50/80 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400 md:grid ${GRID.replace("md:grid ", "")}`}>
             <span>Item</span>
-            <span className="text-right">Estoque mínimo</span>
-            <span className="text-right">Estoque</span>
+            <span className="text-right">Mínimo</span>
+            <span className="text-right" title="Estoque da última contagem, com o dia em que foi contado">Estoque</span>
             <span>Quantidade</span>
             <span>Fornecedor</span>
             <span>Prazo</span>
@@ -451,10 +432,10 @@ export function PurchaseReport({
             return (
               <div key={section.key}>
                 {section.title && (
-                  <div className="flex items-center gap-2 border-b border-neutral-100 bg-neutral-50/70 px-3 py-2">
+                  <div className="flex items-center gap-2 border-b border-neutral-100 bg-neutral-50/60 px-4 py-1.5">
                     <button type="button" onClick={() => toggleSection(section.key)} className="flex flex-1 items-center gap-2 text-left" aria-expanded={!closed}>
                       <ChevronRight className={`h-4 w-4 text-neutral-400 transition-transform ${closed ? "" : "rotate-90"}`} />
-                      <span className="text-sm font-semibold uppercase tracking-wide text-neutral-600">{section.title}</span>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-neutral-500">{section.title}</span>
                       <span className="text-xs text-neutral-400">· {section.rows.length} {section.rows.length === 1 ? "item" : "itens"}</span>
                       {section.supplier && (section.supplier.contact || section.supplier.phone) && (
                         <span className="hidden text-xs text-neutral-400 sm:inline">
@@ -481,44 +462,13 @@ export function PurchaseReport({
                       row={r}
                       draft={draftOf(r.id)}
                       suppliers={suppliers}
-                      selected={selected.has(r.id)}
-                      onSelect={() => toggleRow(r.id)}
                       onChange={(patch) => apply([r.id], patch)}
                     />
                   ))}
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* ações em lote: aparecem quando há itens selecionados */}
-      {selectedIds.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-orange-300 bg-white p-3 shadow-lg">
-          <span className="text-sm font-semibold text-neutral-800">{selectedIds.length} selecionado{selectedIds.length > 1 ? "s" : ""}</span>
-          <select
-            value=""
-            onChange={(e) => e.target.value && apply(selectedIds, { supplierId: e.target.value })}
-            className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-base sm:text-sm"
-            aria-label="Relacionar os selecionados com um fornecedor"
-          >
-            <option value="">Relacionar com fornecedor…</option>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <BulkButton onClick={() => apply(selectedIds, { flagged: true })} icon={<Flag className="h-4 w-4" />} label="Marcar" />
-          <BulkButton onClick={() => apply(selectedIds, { flagged: false })} icon={<Flag className="h-4 w-4 opacity-40" />} label="Desmarcar" />
-          {filter === "hidden" ? (
-            <BulkButton onClick={() => apply(selectedIds, { hidden: false })} icon={<Eye className="h-4 w-4" />} label="Mostrar" />
-          ) : (
-            <BulkButton onClick={() => apply(selectedIds, { hidden: true })} icon={<EyeOff className="h-4 w-4" />} label="Ocultar" />
-          )}
-          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto rounded-lg px-2 py-1.5 text-sm text-neutral-500 hover:bg-neutral-100">
-            Limpar seleção
-          </button>
+          </div>
         </div>
       )}
 
@@ -643,28 +593,15 @@ function BulkActionsMenu({ actions, onRun, label }: { actions: BulkAction[]; onR
   );
 }
 
-function BulkButton({ onClick, icon, label }: { onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
-      {icon}
-      {label}
-    </button>
-  );
-}
-
 function ReportItem({
   row,
   draft,
   suppliers,
-  selected,
-  onSelect,
   onChange,
 }: {
   row: ReportRow;
   draft: DraftRow;
   suppliers: SupplierOption[];
-  selected: boolean;
-  onSelect: () => void;
   onChange: (patch: Patch) => void;
 }) {
   const cov = row.stock === null ? null : coverageOf(row.stock, row.min);
@@ -677,46 +614,40 @@ function ReportItem({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_9.5rem_minmax(11rem,1.1fr)_7.5rem_6.5rem] ${
-        selected ? "bg-orange-50/50" : draft.ordered ? "bg-green-50/40" : ""
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-4 py-1.5 transition-colors last:border-b-0 hover:bg-neutral-50/70 ${GRID} ${
+        draft.ordered ? "bg-green-50/40" : ""
       } ${draft.hidden ? "opacity-60" : ""}`}
     >
-      <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Selecionar ${row.name}`} className="h-4 w-4 accent-orange-600" />
-
       <div className="min-w-0 flex-1 md:flex-none">
         <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${LEVEL_DOT[level]}`} title={cov?.ratio !== null && cov ? `${Math.round((cov.ratio ?? 0) * 100)}% do mínimo` : "Sem mínimo ou sem contagem"} />
-          <span className="truncate text-sm font-medium text-neutral-900">{row.name}</span>
-          {draft.flagged && <Flag className="h-3.5 w-3.5 shrink-0 fill-orange-500 text-orange-500" aria-label="Marcado" />}
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${LEVEL_DOT[level]}`} title={cov?.ratio !== null && cov ? `${Math.round((cov.ratio ?? 0) * 100)}% do mínimo` : "Sem mínimo ou sem contagem"} />
+          <span className={`min-w-0 break-words font-medium leading-snug text-neutral-900 ${row.name.length > 34 ? "text-xs" : "text-[13px]"}`} title={row.name}>
+            {row.name}
+          </span>
         </div>
       </div>
 
-      <p className="text-right text-base tabular-nums text-neutral-700" title="Estoque mínimo">
-        <span className="mr-1 text-xs text-neutral-400 md:hidden">mín.</span>
+      <p className="text-right text-[13px] tabular-nums text-neutral-400" title="Estoque mínimo">
+        <span className="mr-1 text-xs md:hidden">mín.</span>
         {fmt(row.min)}
-        <span className="ml-1 text-sm text-neutral-500">{row.unit}</span>
+        <span className="ml-0.5 text-[11px]">{row.unit}</span>
       </p>
 
-      <div className="text-right">
+      <p className="flex items-baseline justify-end gap-1.5 text-right" title={row.stockDate ? `Última contagem: ${dayLabel(row.stockDate)}` : "Sem contagem"}>
         {row.stock === null ? (
           <span className="text-sm text-neutral-300">—</span>
         ) : (
           <>
-            <span className={`text-sm font-semibold tabular-nums ${level === "low" ? "text-red-600" : level === "warn" ? "text-amber-700" : "text-neutral-800"}`}>{fmt(row.stock)}</span>
-            <span className="ml-1 text-xs text-neutral-400">{row.unit}</span>
-            {row.stockDate && (
-              <>
-                <p className="text-[11px] leading-none text-neutral-500">{dayLabel(row.stockDate)}</p>
-                <p className="mt-0.5 text-[10px] leading-none text-neutral-400" title="Dia em que este item foi contado pela última vez no estoque">
-                  última contagem
-                </p>
-              </>
-            )}
+            <span className={`text-[13px] font-semibold tabular-nums ${level === "low" ? "text-red-600" : level === "warn" ? "text-amber-700" : "text-neutral-800"}`}>
+              {fmt(row.stock)}
+              <span className="ml-0.5 text-[11px] font-normal text-neutral-400">{row.unit}</span>
+            </span>
+            {row.stockDate && <span className="text-[10px] tabular-nums text-neutral-300">{dayLabel(row.stockDate)}</span>}
           </>
         )}
-      </div>
+      </p>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <QuantityInput value={draft.quantity} placeholder={suggested !== null ? fmt(suggested) : "Qtd."} onCommit={(q) => onChange({ quantity: q })} label={`Quantidade de ${row.name}`} />
         <input
           defaultValue={unit}
@@ -727,7 +658,7 @@ function ReportItem({
             if (v && v !== unit) onChange({ unit: v });
           }}
           aria-label={`Medida de ${row.name}`}
-          className="w-14 rounded-md border border-neutral-300 px-1.5 py-1.5 text-base sm:text-sm"
+          className="h-8 w-11 shrink-0 rounded-md border border-neutral-200 bg-white px-1 text-center text-base text-neutral-500 focus:border-orange-500 focus:outline-none sm:text-xs"
         />
       </div>
 
@@ -735,9 +666,9 @@ function ReportItem({
         value={draft.supplierId ?? ""}
         onChange={(e) => onChange({ supplierId: e.target.value || null })}
         aria-label={`Fornecedor de ${row.name}`}
-        className={`w-full rounded-lg border px-2 py-1.5 text-base sm:text-sm ${draft.supplierId ? "border-neutral-300 bg-white text-neutral-900" : "border-dashed border-neutral-300 bg-neutral-50 text-neutral-400"}`}
+        className={`h-8 w-full min-w-0 rounded-md border px-1.5 text-base sm:text-[13px] ${draft.supplierId ? "border-neutral-200 bg-white text-neutral-900" : "border-dashed border-neutral-300 bg-neutral-50 text-neutral-400"}`}
       >
-        <option value="">Relacionar fornecedor…</option>
+        <option value="">Fornecedor…</option>
         {mine.length > 0 && (
           <optgroup label="Fornecem este item">
             {mine.map((s) => (
@@ -758,14 +689,14 @@ function ReportItem({
 
       <label
         title="Prazo de entrega em dias, contado desde o dia do pedido (ex.: pedido na segunda, 3 dias = até quarta, 23:59)"
-        className="relative flex w-full items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2 py-1.5 text-neutral-700 focus-within:ring-2 focus-within:ring-orange-300"
+        className="relative flex h-8 w-full items-center gap-1 rounded-md border border-neutral-200 bg-white px-1.5 text-neutral-600 focus-within:ring-2 focus-within:ring-orange-300"
       >
-        <CalendarClock className="h-4 w-4 shrink-0 text-orange-600" aria-hidden />
+        <CalendarClock className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden />
         <select
           value={draft.leadDays}
           onChange={(e) => onChange({ leadDays: Number(e.target.value) })}
           aria-label={`Prazo de entrega de ${row.name}, em dias`}
-          className="w-full cursor-pointer appearance-none bg-transparent text-base font-medium outline-none sm:text-sm"
+          className="w-full min-w-0 cursor-pointer appearance-none bg-transparent text-base outline-none sm:text-xs"
         >
           {LEAD_DAY_OPTIONS.map((d) => (
             <option key={d} value={d}>
@@ -773,26 +704,17 @@ function ReportItem({
             </option>
           ))}
         </select>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden />
+        <ChevronDown className="h-3 w-3 shrink-0 text-neutral-300" aria-hidden />
       </label>
 
-      <div className="ml-auto flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={() => onChange({ flagged: !draft.flagged })}
-          title={draft.flagged ? "Desmarcar" : "Marcar"}
-          aria-pressed={draft.flagged}
-          className={`rounded-lg p-1.5 hover:bg-neutral-100 ${draft.flagged ? "text-orange-600" : "text-neutral-400"}`}
-        >
-          <Flag className={`h-4 w-4 ${draft.flagged ? "fill-orange-500" : ""}`} />
-        </button>
+      <div className="ml-auto flex items-center justify-end gap-0.5">
         <button
           type="button"
           onClick={() => onChange({ hidden: !draft.hidden })}
           title={draft.hidden ? "Mostrar de novo" : "Ocultar"}
-          className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600"
+          className="rounded-md p-1 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600"
         >
-          {draft.hidden ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+          {draft.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
         <button
           type="button"
@@ -800,11 +722,11 @@ function ReportItem({
           onClick={() => onChange({ ordered: !draft.ordered })}
           title={!canOrder ? "Relacione com um fornecedor para marcar o pedido" : draft.ordered ? "Pedido feito — clique para desfazer" : "Marcar pedido feito"}
           aria-pressed={draft.ordered}
-          className={`rounded-lg p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+          className={`ml-0.5 rounded-md p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
             draft.ordered ? "bg-green-600 text-white hover:bg-green-700" : "bg-orange-50 text-orange-600 hover:bg-orange-100"
           }`}
         >
-          {draft.ordered ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+          {draft.ordered ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
         </button>
       </div>
     </div>
@@ -838,7 +760,7 @@ function QuantityInput({ value, placeholder, onCommit, label }: { value: number 
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
       aria-label={label}
-      className="w-full min-w-0 rounded-md border border-neutral-300 px-2 py-1.5 text-right text-base tabular-nums placeholder:text-neutral-300 focus:border-orange-500 focus:outline-none sm:text-sm"
+      className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-right text-base tabular-nums placeholder:text-neutral-300 focus:border-orange-500 focus:outline-none sm:text-[13px]"
     />
   );
 }
