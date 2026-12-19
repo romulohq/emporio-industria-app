@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertOctagon, CheckCircle2, ChevronRight, PackageX, ShoppingBasket, Truck } from "lucide-react";
+import { CheckCircle2, ChevronRight, PackageX, ShoppingBasket, Truck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { fortalezaDateISO } from "@/lib/dates";
 import { Card, CardContent, CardHeader, CardIcon, CardTitle } from "@/components/ui/card";
@@ -61,51 +61,53 @@ export async function MaterialsAlertsCard() {
   const allClear = zeroed.length === 0 && late.length === 0;
 
   return (
-    <Card className={allClear ? "" : "border-red-200/80"}>
+    <Card>
       <CardHeader className="justify-between">
         <div className="flex items-center gap-3">
-          <CardIcon tone={allClear ? "green" : "red"}>
+          <CardIcon tone="violet">
             <ShoppingBasket className="h-[18px] w-[18px]" strokeWidth={2.25} />
           </CardIcon>
           <CardTitle>Alertas das matérias-primas</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* resumo em duas pastilhas coloridas: vermelho = acabou, laranja = fornecedor atrasado */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* resumo: cartões brancos com uma faixa de cor na lateral (verde = em dia, vermelho = acabou, laranja = atrasado) */}
+        <div className="grid grid-cols-2 gap-2.5">
           <Link
             href="/compras/materias-primas/relatorio"
-            className={`rounded-xl border p-3 transition-colors ${zeroed.length > 0 ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100" : "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"}`}
+            className="relative overflow-hidden rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
           >
-            <p className="flex items-center gap-1.5 text-xs font-semibold">
-              <PackageX className="h-4 w-4" />
+            <span className={`absolute inset-y-0 left-0 w-1 ${zeroed.length > 0 ? "bg-red-500" : "bg-emerald-500"}`} />
+            <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-500">
+              <PackageX className="h-3.5 w-3.5 text-neutral-400" />
               Zeradas no estoque
             </p>
-            <p className="mt-1 text-3xl font-extrabold leading-none tabular-nums">{zeroed.length}</p>
+            <p className="mt-1.5 text-3xl font-semibold leading-none tabular-nums text-neutral-900">{zeroed.length}</p>
           </Link>
           <Link
             href="/compras/materias-primas/recebimento"
-            className={`rounded-xl border p-3 transition-colors ${late.length > 0 ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100" : "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"}`}
+            className="relative overflow-hidden rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
           >
-            <p className="flex items-center gap-1.5 text-xs font-semibold">
-              <Truck className="h-4 w-4" />
+            <span className={`absolute inset-y-0 left-0 w-1 ${late.length > 0 ? "bg-orange-500" : "bg-emerald-500"}`} />
+            <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-500">
+              <Truck className="h-3.5 w-3.5 text-neutral-400" />
               Entregas em atraso
             </p>
-            <p className="mt-1 text-3xl font-extrabold leading-none tabular-nums">{late.length}</p>
+            <p className="mt-1.5 text-3xl font-semibold leading-none tabular-nums text-neutral-900">{late.length}</p>
           </Link>
         </div>
 
         {allClear && (
-          <p className="flex items-center gap-2 text-sm font-medium text-green-700">
-            <CheckCircle2 className="h-4 w-4" />
+          <p className="flex items-center gap-2 text-sm text-neutral-500">
+            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             Tudo certo: nenhuma matéria-prima zerada nem entrega atrasada.
           </p>
         )}
 
         {zeroed.length > 0 && (
           <section>
-            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-red-600">
-              <AlertOctagon className="h-3.5 w-3.5" />
+            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
               Acabou no estoque
             </p>
             <ul className="space-y-1">
@@ -113,13 +115,14 @@ export async function MaterialsAlertsCard() {
                 <li key={m.id}>
                   <Link
                     href="/compras/materias-primas/relatorio"
-                    className="flex items-center justify-between gap-3 rounded-lg border-l-4 border-red-500 bg-red-50/60 px-3 py-2 text-sm hover:bg-red-50"
+                    className="relative flex items-center justify-between gap-3 overflow-hidden rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
                   >
+                    <span className="absolute inset-y-0 left-0 w-1 bg-red-500" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-neutral-900">{m.name}</span>
                       <span className="block text-xs text-neutral-500">contado em {dayLabel(m.countDate)}</span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">0 {m.unit}</span>
+                    <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">0 {m.unit}</span>
                   </Link>
                 </li>
               ))}
@@ -134,8 +137,8 @@ export async function MaterialsAlertsCard() {
 
         {late.length > 0 && (
           <section>
-            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-orange-600">
-              <Truck className="h-3.5 w-3.5" />
+            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+              <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
               Fornecedor atrasado
             </p>
             <ul className="space-y-1">
@@ -143,8 +146,9 @@ export async function MaterialsAlertsCard() {
                 <li key={item.id}>
                   <Link
                     href="/compras/materias-primas/recebimento"
-                    className="flex items-center justify-between gap-3 rounded-lg border-l-4 border-orange-500 bg-orange-50/60 px-3 py-2 text-sm hover:bg-orange-50"
+                    className="relative flex items-center justify-between gap-3 overflow-hidden rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
                   >
+                    <span className="absolute inset-y-0 left-0 w-1 bg-orange-500" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-neutral-900">{item.name}</span>
                       <span className="block truncate text-xs text-neutral-500">
@@ -152,7 +156,7 @@ export async function MaterialsAlertsCard() {
                         {item.quantity !== null ? ` · ${fmt(item.quantity)} ${item.unit ?? ""}` : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 rounded-full bg-orange-500 px-2 py-0.5 text-xs font-bold text-white">
+                    <span className="shrink-0 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-600">
                       {days} {days === 1 ? "dia" : "dias"}
                     </span>
                   </Link>
