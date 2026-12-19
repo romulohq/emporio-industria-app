@@ -8,7 +8,9 @@ import { MaterialsCountForm } from "@/components/compras/materials-count-form";
 import type { MaterialRow } from "@/lib/compras/stock-materials";
 
 export default async function MateriasPrimasPage({ searchParams }: { searchParams: Promise<{ data?: string }> }) {
-  await requireComprasAccess("compras-materias");
+  const { profile, sectors } = await requireComprasAccess("compras-materias");
+  // cadastrar matéria-prima nova: administradores e quem edita fichas técnicas (mesma regra da aba Produtos › Matérias-primas)
+  const canAddMaterial = profile.is_admin || sectors.length > 0;
   const { data: dateParam } = await searchParams;
   const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : fortalezaDateISO();
   const supabase = await createClient();
@@ -68,7 +70,7 @@ export default async function MateriasPrimasPage({ searchParams }: { searchParam
   return (
     <div className="space-y-4">
       <MaterialsLinkCard token={token} />
-      <MaterialsCountForm key={date} date={date} rows={rows} />
+      <MaterialsCountForm key={date} date={date} rows={rows} canAddMaterial={canAddMaterial} />
     </div>
   );
 }

@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { createRawMaterial, deleteRawMaterial, updateRawMaterial } from "@/app/(app)/produtos/materias-primas/actions";
 import { FilterBar, FilterSelect, SearchField, normalize } from "@/components/ui/filter-bar";
 
@@ -30,7 +31,16 @@ const field =
   "rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-base focus:border-orange-600 focus:outline-none focus:ring-1 focus:ring-orange-600 sm:text-sm";
 
 /** Register, search, edit and delete the raw materials used by technical sheets and subproducts. */
-export function RawMaterialsManager({ items, canEdit }: { items: RawMaterialRow[]; canEdit: boolean }) {
+export function RawMaterialsManager({
+  items,
+  canEdit,
+  osorio,
+}: {
+  items: RawMaterialRow[];
+  canEdit: boolean;
+  /** Opção de já incluir a matéria-prima nova na lista de contagem e compras da Osório (null = quem cadastra não tem acesso a essa lista). */
+  osorio: { groups: string[]; startChecked: boolean } | null;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [use, setUse] = useState("");
@@ -42,6 +52,11 @@ export function RawMaterialsManager({ items, canEdit }: { items: RawMaterialRow[
   const [unit, setUnit] = useState("kg");
   const [code, setCode] = useState("");
   const [category, setCategory] = useState<"geral" | "hortifruti">("geral");
+  // lista da Osório: só para matérias-primas da categoria Geral (o Hortifrut tem a própria contagem)
+  const [addToOsorio, setAddToOsorio] = useState(osorio?.startChecked ?? false);
+  const [osorioGroup, setOsorioGroup] = useState(osorio?.groups[0] ?? "");
+  const [osorioMin, setOsorioMin] = useState("0");
+  const [notice, setNotice] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState("");
 
   // row being edited
@@ -63,26 +78,35 @@ export function RawMaterialsManager({ items, canEdit }: { items: RawMaterialRow[
     });
   }, [items, query, use, categoryFilter]);
 
-  function run(action: () => Promise<{ error?: string }>, onDone?: () => void) {
+  function run<R extends { error?: string }>(action: () => Promise<R>, onDone?: (result: R) => void) {
     setError(null);
+    setNotice(null);
     startTransition(async () => {
       const result = await action();
       if (result.error) {
         setError(result.error);
         return;
       }
-      onDone?.();
+      onDone?.(result);
       router.refresh();
     });
   }
 
+  const osorioOn = !!osorio && addToOsorio && category === "geral";
+
   function create(e: React.FormEvent) {
     e.preventDefault();
+    const min = Number(osorioMin.replace(",", "."));
+    if (osorioOn && (!Number.isFinite(min) || min < 0)) {
+      setError("Informe o estoque mínimo (0 ou mais) para a lista da Osório.");
+      return;
+    }
     run(
-      () => createRawMaterial({ name, unit, code, category }),
-      () => {
+      () => createRawMaterial({ name, unit, code, category, osorio: osorioOn ? { group: osorioGroup, min_quantity: min } : null }),
+      (result) => {
         setName("");
         setCode("");
+        if (result.osorioGroup) setNotice(`Cadastrada e incluída na lista de compras da Osório (${result.osorioGroup}).`);
       }
     );
   }
@@ -146,6 +170,44 @@ export function RawMaterialsManager({ items, canEdit }: { items: RawMaterialRow[
               Cadastrar
             </button>
           </div>
+          {osorio && (
+            <div className="mt-3 rounded-lg bg-neutral-50 px-3 py-2.5">
+              <label className={`flex items-center gap-2 text-sm ${category === "geral" ? "text-neutral-800" : "text-neutral-400"}`}>
+                <input
+                  type="checkbox"
+                  checked={osorioOn}
+                  disabled={category !== "geral"}
+                  onChange={(e) => setAddToOsorio(e.target.checked)}
+                  className="h-4 w-4 accent-orange-600"
+                />
+                Incluir na lista de contagem e compras da Osório de Paiva
+              </label>
+              <p className="ml-6 mt-0.5 text-xs text-neutral-500">
+                {category === "geral"
+                  ? "Deixe desmarcado para itens que a Osório não usa (por exemplo, os da Rui Barbosa)."
+                  : "Só itens da categoria Geral entram nessa lista."}
+              </p>
+              {osorioOn && (
+                <div className="ml-6 mt-2 flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-medium text-neutral-600">
+                    Setor da lista
+                    <select value={osorioGroup} onChange={(e) => setOsorioGroup(e.target.value)} className={`${field} ml-2 w-52`}>
+                      {osorio.groups.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-neutral-600">
+                    Estoque mínimo
+                    <input value={osorioMin} onChange={(e) => setOsorioMin(e.target.value)} inputMode="decimal" className={`${field} ml-2 w-24 text-right`} />
+                    <span className="ml-1 text-neutral-400">{unit}</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
           <datalist id="raw-units">
             {UNITS.map((u) => (
               <option key={u} value={u} />
@@ -155,6 +217,15 @@ export function RawMaterialsManager({ items, canEdit }: { items: RawMaterialRow[
       )}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {notice && (
+        <p className="flex flex-wrap items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <Check className="h-4 w-4" />
+          {notice}
+          <Link href="/compras/materias-primas" className="font-medium underline">
+            Abrir a lista
+          </Link>
+        </p>
+      )}
 
       {items.length === 0 ? (
         <p className="text-sm text-neutral-500">Nenhuma matéria-prima cadastrada ainda.</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysLate, groupBySupplier, inOrder, isLate, orderProgress, receivingStats, supplierOrderText, type ReceivingItem } from "./purchases";
+import { daysLate, groupBySupplier, groupOrderForPrint, inOrder, isLate, orderProgress, receivingStats, supplierOrderText, type ReceivingItem } from "./purchases";
 
 const item = (over: Partial<ReceivingItem> = {}): ReceivingItem => ({
   id: "1",
@@ -88,5 +88,18 @@ describe("texto do pedido", () => {
     expect(supplierOrderText("CBL", [{ name: "CREME DE LEITE", quantity: 4, unit: "cx" }, { name: "REQUEIJÃO", quantity: null, unit: null }])).toBe(
       "Pedido — CBL\n• CREME DE LEITE — 4 cx\n• REQUEIJÃO"
     );
+  });
+});
+
+describe("groupOrderForPrint", () => {
+  const names: Record<string, string> = { a: "Zeta", b: "Alfa" };
+  const item = (name: string, supplierId: string | null, position: number) => ({ name, quantity: 1, unit: "kg", supplierId, position });
+  it("separa por fornecedor em ordem alfabética, com os sem fornecedor por último", () => {
+    const groups = groupOrderForPrint([item("X", null, 1), item("Y", "a", 2), item("W", "b", 3), item("V", "a", 1)], (id) => names[id]);
+    expect(groups.map((g) => g.supplierName)).toEqual(["Alfa", "Zeta", "Sem fornecedor"]);
+    expect(groups[1].items.map((i) => i.name)).toEqual(["V", "Y"]);
+  });
+  it("devolve vazio sem itens", () => {
+    expect(groupOrderForPrint([], () => "")).toEqual([]);
   });
 });

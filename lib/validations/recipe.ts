@@ -40,6 +40,17 @@ export const rawMaterialSchema = z.object({
   category: z.enum(["geral", "hortifruti"]).default("geral"),
 });
 
+/** Cadastro novo: além dos dados, pode já entrar na lista de contagem e compras da Osório (setor da lista e estoque mínimo). */
+export const createRawMaterialSchema = rawMaterialSchema.extend({
+  osorio: z
+    .object({
+      group: z.string().trim().min(1, "Escolha o setor da lista.").max(60),
+      min_quantity: z.number().min(0, "O estoque mínimo não pode ser negativo.").max(100_000_000),
+    })
+    .nullable()
+    .default(null),
+});
+
 export const updateRawMaterialSchema = rawMaterialSchema.extend({ id: z.string().uuid() });
 
 export const createSubproductSchema = z.object({

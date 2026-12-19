@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronDown, ChevronRight, Check, Copy, EyeOff, Eye, Flag, Search, ShoppingBag, Truck, X } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeOff, Eye, Flag, Printer, Search, ShoppingBag, Truck, X } from "lucide-react";
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
-import { inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
+import { groupOrderForPrint, inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
 
 export type ReportRow = {
   id: string;
@@ -191,10 +191,17 @@ export function PurchaseReport({
     return [{ key: "todos", title: "", supplier: null, rows: visible }];
   }, [visible, sort, drafts, supplierById]);
 
-  const relatedNotOrderedIds = rows.filter((r) => {
-    const d = drafts[r.id] ?? EMPTY;
-    return !d.hidden && d.supplierId !== null && !d.ordered;
-  }).map((r) => r.id);
+  // ações em massa (menu da coluna Ações): valem para os itens que estão na lista, respeitando o filtro e a pesquisa
+  const bulkActions: BulkAction[] = [
+    {
+      label: "Marcar como pedido feito os itens que já têm fornecedor",
+      ids: visible.filter((r) => draftOf(r.id).supplierId !== null && !draftOf(r.id).ordered).map((r) => r.id),
+      patch: { ordered: true },
+    },
+    { label: "Desfazer o pedido feito", ids: visible.filter((r) => draftOf(r.id).ordered).map((r) => r.id), patch: { ordered: false } },
+    { label: "Marcar todos com a bandeira", ids: visible.filter((r) => !draftOf(r.id).flagged).map((r) => r.id), patch: { flagged: true } },
+    { label: "Tirar a bandeira de todos", ids: visible.filter((r) => draftOf(r.id).flagged).map((r) => r.id), patch: { flagged: false } },
+  ];
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // na visão por fornecedor, "Sem fornecedor" começa recolhido (são os itens que não entraram no pedido)
@@ -242,6 +249,58 @@ export function PurchaseReport({
     }
   }
 
+  /** Imprime o pedido (itens marcados, com fornecedor ou já pedidos), separado por fornecedor, sem sair da tela. */
+  function printOrder() {
+    const items = rows
+      .filter((r) => inOrder(draftOf(r.id)))
+      .map((r) => {
+        const d = draftOf(r.id);
+        return { name: r.name, quantity: d.quantity ?? suggestedQuantity(r), unit: d.unit ?? r.unit, supplierId: d.supplierId, position: r.position };
+      });
+    if (items.length === 0) {
+      setMessage({ kind: "error", text: "Não há itens no pedido para imprimir. Marque itens ou relacione-os com um fornecedor." });
+      return;
+    }
+    const groups = groupOrderForPrint(items, (id) => supplierById.get(id)?.name ?? "Fornecedor");
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const today = new Date().toLocaleDateString("pt-BR");
+    const body = groups
+      .map((g) => {
+        const sup = g.supplierId ? supplierById.get(g.supplierId) : null;
+        const contact = sup ? [sup.contact, sup.phone].filter(Boolean).join(" · ") : "";
+        const lines = g.items
+          .map((i) => `<tr><td>${esc(i.name)}</td><td class="q">${i.quantity !== null ? esc(fmt(i.quantity) + (i.unit ? " " + i.unit : "")) : ""}</td></tr>`)
+          .join("");
+        return `<section><h2>${esc(g.supplierName)}<small>${esc(contact)}</small></h2><table>${lines}</table></section>`;
+      })
+      .join("");
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pedido de compras</title><style>
+      body{font-family:Arial,sans-serif;color:#171717;margin:24px;font-size:13px}
+      h1{font-size:18px;margin:0 0 2px}.d{color:#737373;margin:0 0 18px}
+      section{break-inside:avoid;margin-bottom:18px}
+      h2{font-size:14px;margin:0 0 6px;padding-bottom:4px;border-bottom:2px solid #171717}
+      h2 small{font-weight:normal;color:#737373;margin-left:10px;font-size:12px}
+      table{width:100%;border-collapse:collapse}td{padding:5px 2px;border-bottom:1px solid #e5e5e5}.q{text-align:right;white-space:nowrap;width:30%}
+    </style></head><body><h1>Pedido de compras</h1><p class="d">${today}</p>${body}</body></html>`;
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    if (!doc || !win) {
+      frame.remove();
+      setMessage({ kind: "error", text: "Não foi possível abrir a impressão." });
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    win.focus();
+    win.print();
+    setTimeout(() => frame.remove(), 60_000);
+  }
+
   // --- finalizar ---
   const readySuppliers = useMemo(() => {
     const map = new Map<string, number>();
@@ -275,91 +334,92 @@ export function PurchaseReport({
 
   return (
     <div className="space-y-3">
-      {/* progresso do pedido e finalização */}
-      <div className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-neutral-200 bg-white p-3">
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {relatedNotOrderedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => apply(relatedNotOrderedIds, { ordered: true })}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-medium text-green-800 hover:bg-green-100"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              Marcar {relatedNotOrderedIds.length} {relatedNotOrderedIds.length === 1 ? "item como pedido feito" : "itens como pedido feito"}
-            </button>
-          )}
-          {progress.allRelated && sort !== "fornecedor" && (
-            <button
-              type="button"
-              onClick={() => setSort("fornecedor")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-sm font-medium text-orange-700 hover:bg-orange-100"
-            >
-              <Truck className="h-4 w-4" />
-              Agrupar por fornecedor
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={progress.readyToFinalize === 0}
-            onClick={() => setConfirming(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <ShoppingBag className="h-4 w-4" />
-            Finalizar compras{progress.readyToFinalize > 0 ? ` (${progress.readyToFinalize})` : ""}
-          </button>
-        </div>
+      {/* 1) finalizar: a ação principal, sozinha no topo */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={progress.readyToFinalize === 0}
+          onClick={() => setConfirming(true)}
+          className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ShoppingBag className="h-4 w-4" />
+          Finalizar compras{progress.readyToFinalize > 0 ? ` (${progress.readyToFinalize})` : ""}
+        </button>
       </div>
 
       {progress.readyToFinalize === 0 && (
         <p className="rounded-md bg-orange-50 px-3 py-2 text-sm text-orange-800">
           {progress.inOrder === 0
             ? "Para começar: relacione os itens a comprar com um fornecedor."
-            : "Para finalizar: clique na sacola de cada item (ou em “Marcar itens como pedido feito”) quando o pedido ao fornecedor for feito. Só os itens com pedido feito seguem para o Recebimento."}
+            : "Para finalizar: clique na sacola de cada item (ou em “Marcar itens com fornecedor como pedido feito”, na setinha de Ações) quando o pedido ao fornecedor for feito. Só os itens com pedido feito seguem para o Recebimento."}
         </p>
       )}
 
-      {/* filtros, pesquisa e classificação */}
+      {/* 2) ferramentas: pesquisar, classificar, agrupar por fornecedor e imprimir */}
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Filtrar itens" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
-          {FILTERS.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              aria-pressed={filter === key}
-              className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors ${
-                filter === key ? "bg-white font-semibold text-neutral-900 shadow-sm" : "font-medium text-neutral-500 hover:text-neutral-800"
-              }`}
-            >
-              {label}
-              <span className={`ml-1.5 text-xs tabular-nums ${filter === key ? "text-orange-600" : "text-neutral-400"}`}>{counts[key]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Pesquisar item"
-              className="w-44 rounded-lg border border-neutral-300 py-1.5 pl-8 pr-2 text-base focus:border-orange-500 focus:outline-none sm:text-sm"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-neutral-600">
-            Classificar
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-base sm:text-sm"
-            >
-              <option value="setor">Setor da lista</option>
-              <option value="nome">Nome (A–Z)</option>
-              <option value="estoque">Menor estoque primeiro</option>
-              <option value="fornecedor">Fornecedor</option>
-            </select>
-          </label>
-        </div>
+        <label className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Pesquisar item"
+            className="w-48 rounded-lg border border-neutral-300 py-1.5 pl-8 pr-2 text-base focus:border-orange-500 focus:outline-none sm:text-sm"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-sm text-neutral-600">
+          Classificar
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-base sm:text-sm"
+          >
+            <option value="setor">Setor da lista</option>
+            <option value="nome">Nome (A–Z)</option>
+            <option value="estoque">Menor estoque primeiro</option>
+            <option value="fornecedor">Fornecedor</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => setSort(sort === "fornecedor" ? "setor" : "fornecedor")}
+          aria-pressed={sort === "fornecedor"}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+            sort === "fornecedor" ? "border-orange-300 bg-orange-50 text-orange-700" : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+          }`}
+        >
+          <Truck className="h-4 w-4" />
+          Agrupar por fornecedor
+        </button>
+        <button
+          type="button"
+          onClick={printOrder}
+          title="Imprime o pedido separado por fornecedor"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+        >
+          <Printer className="h-4 w-4" />
+          Imprimir
+        </button>
+        <span className="md:hidden">
+          <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} label="Ações em massa" />
+        </span>
+      </div>
+
+      {/* 3) filtros */}
+      <div role="group" aria-label="Filtrar itens" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
+        {FILTERS.map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFilter(key)}
+            aria-pressed={filter === key}
+            className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors ${
+              filter === key ? "bg-white font-semibold text-neutral-900 shadow-sm" : "font-medium text-neutral-500 hover:text-neutral-800"
+            }`}
+          >
+            {label}
+            <span className={`ml-1.5 text-xs tabular-nums ${filter === key ? "text-orange-600" : "text-neutral-400"}`}>{counts[key]}</span>
+          </button>
+        ))}
       </div>
 
       {message && (
@@ -372,15 +432,18 @@ export function PurchaseReport({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem]">
+          <div className="hidden items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_9.5rem_minmax(11rem,1.1fr)_7.5rem_6.5rem]">
             <input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Selecionar todos os itens da lista" className="h-4 w-4 accent-orange-600" />
             <span>Item</span>
             <span className="text-right">Estoque mínimo</span>
             <span className="text-right">Estoque</span>
-            <span>Fornecedor</span>
             <span>Quantidade</span>
+            <span>Fornecedor</span>
             <span>Prazo</span>
-            <span className="text-right">Ações</span>
+            <span className="flex items-center justify-end gap-0.5">
+              Ações
+              <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} />
+            </span>
           </div>
 
           {sections.map((section) => {
@@ -500,6 +563,86 @@ export function PurchaseReport({
   );
 }
 
+type BulkAction = { label: string; ids: string[]; patch: Patch };
+
+/** Setinha ao lado de "Ações": menu com ações em massa sobre os itens da lista. */
+function BulkActionsMenu({ actions, onRun, label }: { actions: BulkAction[]; onRun: (ids: string[], patch: Patch) => void; label?: string }) {
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const close = () => setPos(null);
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) close();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  function toggle() {
+    if (pos) return setPos(null);
+    const r = buttonRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+  }
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        aria-haspopup="menu"
+        aria-expanded={pos !== null}
+        aria-label="Ações em massa"
+        title="Ações em massa"
+        className={`inline-flex items-center gap-1 rounded-md p-1 normal-case tracking-normal text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-800 ${label ? "border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium" : ""}`}
+      >
+        {label && <ListChecks className="h-4 w-4" />}
+        {label}
+        <ChevronDown className="h-4 w-4" />
+      </button>
+      {pos && (
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ position: "fixed", top: pos.top, right: pos.right }}
+          className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-xl border border-neutral-200 bg-white p-1 text-left normal-case tracking-normal shadow-lg"
+        >
+          <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Ações em massa · itens da lista</p>
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              type="button"
+              role="menuitem"
+              disabled={a.ids.length === 0}
+              onClick={() => {
+                setPos(null);
+                onRun(a.ids, a.patch);
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:text-neutral-300 disabled:hover:bg-transparent"
+            >
+              <span>{a.label}</span>
+              <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs tabular-nums text-neutral-500">{a.ids.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function BulkButton({ onClick, icon, label }: { onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
     <button type="button" onClick={onClick} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
@@ -534,7 +677,7 @@ function ReportItem({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_minmax(11rem,1.1fr)_9.5rem_7.5rem_6.5rem] ${
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-neutral-100 px-3 py-2.5 last:border-b-0 md:grid md:grid-cols-[1.25rem_minmax(0,1.5fr)_6.5rem_6.5rem_9.5rem_minmax(11rem,1.1fr)_7.5rem_6.5rem] ${
         selected ? "bg-orange-50/50" : draft.ordered ? "bg-green-50/40" : ""
       } ${draft.hidden ? "opacity-60" : ""}`}
     >
@@ -573,6 +716,21 @@ function ReportItem({
         )}
       </div>
 
+      <div className="flex items-center gap-1.5">
+        <QuantityInput value={draft.quantity} placeholder={suggested !== null ? fmt(suggested) : "Qtd."} onCommit={(q) => onChange({ quantity: q })} label={`Quantidade de ${row.name}`} />
+        <input
+          defaultValue={unit}
+          key={unit}
+          maxLength={12}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            if (v && v !== unit) onChange({ unit: v });
+          }}
+          aria-label={`Medida de ${row.name}`}
+          className="w-14 rounded-md border border-neutral-300 px-1.5 py-1.5 text-base sm:text-sm"
+        />
+      </div>
+
       <select
         value={draft.supplierId ?? ""}
         onChange={(e) => onChange({ supplierId: e.target.value || null })}
@@ -597,21 +755,6 @@ function ReportItem({
           ))}
         </optgroup>
       </select>
-
-      <div className="flex items-center gap-1.5">
-        <QuantityInput value={draft.quantity} placeholder={suggested !== null ? fmt(suggested) : "Qtd."} onCommit={(q) => onChange({ quantity: q })} label={`Quantidade de ${row.name}`} />
-        <input
-          defaultValue={unit}
-          key={unit}
-          maxLength={12}
-          onBlur={(e) => {
-            const v = e.target.value.trim();
-            if (v && v !== unit) onChange({ unit: v });
-          }}
-          aria-label={`Medida de ${row.name}`}
-          className="w-14 rounded-md border border-neutral-300 px-1.5 py-1.5 text-base sm:text-sm"
-        />
-      </div>
 
       <label
         title="Prazo de entrega em dias, contado desde o dia do pedido (ex.: pedido na segunda, 3 dias = até quarta, 23:59)"

@@ -128,6 +128,27 @@ export function supplierOrderText(supplierName: string, items: { name: string; q
   return [`Pedido — ${supplierName}`, ...lines].join("\n");
 }
 
+export type PrintOrderItem = { name: string; quantity: number | null; unit: string | null; supplierId: string | null; position: number };
+export type PrintOrderGroup = { supplierId: string | null; supplierName: string; items: { name: string; quantity: number | null; unit: string | null }[] };
+
+/** Pedido para imprimir: um bloco por fornecedor (em ordem alfabética), com os itens na ordem da lista; os sem fornecedor ficam por último. */
+export function groupOrderForPrint(items: PrintOrderItem[], supplierName: (id: string) => string): PrintOrderGroup[] {
+  const groups = new Map<string, { supplierId: string | null; supplierName: string; list: PrintOrderItem[] }>();
+  for (const it of items) {
+    const key = it.supplierId ?? "sem";
+    const g = groups.get(key) ?? { supplierId: it.supplierId, supplierName: it.supplierId ? supplierName(it.supplierId) : "Sem fornecedor", list: [] };
+    g.list.push(it);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .sort((a, b) => (a.supplierId === null ? 1 : 0) - (b.supplierId === null ? 1 : 0) || a.supplierName.localeCompare(b.supplierName, "pt-BR"))
+    .map((g) => ({
+      supplierId: g.supplierId,
+      supplierName: g.supplierName,
+      items: [...g.list].sort((a, b) => a.position - b.position).map(({ name, quantity, unit }) => ({ name, quantity, unit })),
+    }));
+}
+
 /** Item do rascunho do Relatório de compras, para decidir o que entra na compra. */
 export type DraftState = {
   hidden: boolean;

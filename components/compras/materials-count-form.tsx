@@ -3,7 +3,8 @@
 import { enterGoesToNextField } from "@/lib/ui/enter-next-field";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Link2, Pencil, Search, X, Info } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Info, Link2, Pencil, Plus, Search, X } from "lucide-react";
 import { CoverageBar } from "@/components/stock/coverage-bar";
 import { saveMaterialCount, updateMaterialLimits } from "@/app/(app)/compras/materias-primas/actions";
 import { coverageOf } from "@/lib/stock/coverage";
@@ -19,7 +20,7 @@ type Draft = { min: string; unit: string };
  * Contagem do dia das matérias-primas (lista da planilha de compras): digita-se a quantidade e ela é salva sozinha
  * um instante depois; o mínimo e a medida podem ser editados no modo de edição.
  */
-export function MaterialsCountForm({ date, rows }: { date: string; rows: MaterialRow[] }) {
+export function MaterialsCountForm({ date, rows, canAddMaterial = false }: { date: string; rows: MaterialRow[]; canAddMaterial?: boolean }) {
   const router = useRouter();
 
   // --- contagem (salvamento automático) ---
@@ -184,14 +185,25 @@ export function MaterialsCountForm({ date, rows }: { date: string; rows: Materia
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={startEditing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-            >
-              <Pencil className="h-4 w-4" />
-              Editar mínimos e medidas
-            </button>
+            <>
+              {canAddMaterial && (
+                <Link
+                  href="/produtos/materias-primas?nova=osorio"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Adicionar matéria-prima
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={startEditing}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+              >
+                <Pencil className="h-4 w-4" />
+                Editar mínimos e medidas
+              </button>
+            </>
           )}
         </div>
       </div>
