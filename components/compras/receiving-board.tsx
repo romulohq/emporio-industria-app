@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Card, CardIcon } from "@/components/ui/card";
 import { AlertTriangle, Check, PackageCheck, Pencil, Phone, Search, Truck, X } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivingStats, type ReceivingItem } from "@/lib/compras/purchases";
@@ -15,7 +16,8 @@ const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLo
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const qtyLabel = (q: number | null, unit: string | null) => (q === null ? "—" : `${fmt(q)}${unit ? ` ${unit}` : ""}`);
 
-type Filter = "all" | "aguardando" | "late" | "faltou" | "recebido";
+/** "main" = lista principal: tudo o que ainda não foi recebido (o que chega some daqui e passa a aparecer só em "Recebidos"). */
+type Filter = "main" | "aguardando" | "late" | "faltou" | "recebido";
 
 const STATUS_STYLE: Record<PurchaseStatus, string> = {
   aguardando: "border-amber-300 bg-amber-50 text-amber-800",
@@ -36,7 +38,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
     setPrevItems(items);
     setLocal(items);
   }
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>("main");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ReceivingItem | null>(null);
@@ -48,7 +50,9 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
   const visible = useMemo(
     () =>
       local.filter((i) => {
-        if (filter === "late" ? !isLate(i, today) : filter !== "all" && i.status !== filter) return false;
+        if (filter === "main") {
+          if (i.status === "recebido") return false;
+        } else if (filter === "late" ? !isLate(i, today) : i.status !== filter) return false;
         return !needle || fold(`${i.name} ${i.supplierName}`).includes(needle);
       }),
     [local, filter, needle, today]
@@ -61,6 +65,19 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
     }));
     return list.sort((a, b) => a.supplierName.localeCompare(b.supplierName, "pt-BR"));
   }, [visible]);
+
+  // andamento de cada fornecedor considera todos os itens dele, mesmo os recebidos que saíram da lista principal
+  const progressBySupplier = useMemo(() => {
+    const map = new Map<string, { done: number; total: number }>();
+    for (const i of local) {
+      const key = i.supplierId ?? i.supplierName;
+      const cur = map.get(key) ?? { done: 0, total: 0 };
+      cur.total += 1;
+      if (i.status !== "aguardando") cur.done += 1;
+      map.set(key, cur);
+    }
+    return map;
+  }, [local]);
 
   async function setStatus(ids: string[], status: PurchaseStatus) {
     const before = local;
@@ -95,26 +112,19 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
 
   return (
     <div className="space-y-4">
-      {/* monitor */}
+      {/* monitor: cards pequenos no mesmo estilo da Produtividade (ícone suave, rótulo discreto, número em destaque) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Kpi label="Recebidos" value={stats.recebido} tone="green" icon={<PackageCheck className="h-4 w-4" />} hint={stats.receivedRatio === null ? "—" : `${Math.round(stats.receivedRatio * 100)}% do total`} />
-        <Kpi label="Aguardando" value={stats.aguardando} tone="amber" icon={<Truck className="h-4 w-4" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
-        <div className={`rounded-xl border p-3 ${stats.late > 0 ? "border-red-200 bg-red-50 text-red-700" : "border-neutral-200 bg-white text-neutral-800"}`}>
-          <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
-            <AlertTriangle className="h-4 w-4" />
-            Atrasos
-          </div>
-          <div className="mt-1 flex items-end gap-5">
-            <div>
-              <p className="text-3xl font-bold tabular-nums leading-none">{stats.late}</p>
-              <p className="mt-1 text-xs opacity-70">{stats.late === 1 ? "produto atrasado" : "produtos atrasados"}</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold tabular-nums leading-none">{stats.suppliersLate}</p>
-              <p className="mt-1 text-xs opacity-70">{stats.suppliersLate === 1 ? "fornecedor em atraso" : "fornecedores em atraso"}</p>
-            </div>
-          </div>
-        </div>
+        <Kpi label="Recebidos" value={stats.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={stats.receivedRatio === null ? "—" : `${Math.round(stats.receivedRatio * 100)}% do total`} />
+        <Kpi label="Aguardando" value={stats.aguardando} tone="orange" icon={<Truck className="h-[18px] w-[18px]" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
+        <Kpi
+          label="Atrasos"
+          value={stats.late}
+          tone="red"
+          icon={<AlertTriangle className="h-[18px] w-[18px]" />}
+          alert={stats.late > 0}
+          hint={stats.late === 1 ? "produto atrasado" : "produtos atrasados"}
+          extra={{ value: stats.suppliersLate, hint: stats.suppliersLate === 1 ? "fornecedor" : "fornecedores" }}
+        />
       </div>
 
       {stats.total > 0 && (
@@ -136,7 +146,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
 
       {/* filtros */}
       <div className="flex flex-wrap items-center gap-2">
-        {chip("all", "Todos", stats.total)}
+        {chip("main", "Lista principal", stats.total - stats.recebido)}
         {chip("aguardando", "Aguardando", stats.aguardando)}
         {chip("late", "Em atraso", stats.late, "red")}
         {chip("faltou", "Faltaram", stats.faltou)}
@@ -175,13 +185,15 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
           {date ? "Nenhuma compra finalizada nesta data." : "Nada para receber agora. Quando as compras forem finalizadas no Relatório de compras, os itens aparecem aqui."}
         </p>
       ) : groups.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-neutral-300 bg-white p-6 text-center text-sm text-neutral-500">Nenhum item neste filtro.</p>
+        <p className="rounded-xl border border-dashed border-neutral-300 bg-white p-6 text-center text-sm text-neutral-500">
+          {filter === "main" && !needle ? "Tudo recebido por aqui. Os itens que chegaram ficam no filtro “Recebidos”." : "Nenhum item neste filtro."}
+        </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
           {groups.map((g) => {
             const info = g.supplierId ? infoOf.get(g.supplierId) : undefined;
             const pendingIds = g.items.filter((i) => i.status === "aguardando").map((i) => i.id);
-            const done = g.items.filter((i) => i.status !== "aguardando").length;
+            const prog = progressBySupplier.get(g.supplierId ?? g.supplierName) ?? { done: 0, total: g.items.length };
             const lateCount = g.items.filter((i) => isLate(i, today)).length;
             return (
               <section key={g.supplierId ?? g.supplierName} className="border-b border-neutral-200 last:border-b-0">
@@ -197,7 +209,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                   </div>
                   {lateCount > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{lateCount} em atraso</span>}
                   <span className="text-xs tabular-nums text-neutral-500">
-                    {done}/{g.items.length}
+                    {prog.done}/{prog.total}
                   </span>
                   {pendingIds.length > 0 && (
                     <button
@@ -330,22 +342,45 @@ function NoteInput({ item, onSaved, onError }: { item: ReceivingItem; onSaved: (
 }
 
 
-function Kpi({ label, value, hint, icon, tone }: { label: string; value: number; hint: string; icon: React.ReactNode; tone: "red" | "amber" | "green" | "neutral" }) {
-  const styles = {
-    red: "border-red-200 bg-red-50 text-red-700",
-    amber: "border-amber-200 bg-amber-50 text-amber-800",
-    green: "border-green-200 bg-green-50 text-green-800",
-    neutral: "border-neutral-200 bg-white text-neutral-800",
-  }[tone];
+function Kpi({
+  label,
+  value,
+  hint,
+  icon,
+  tone,
+  alert,
+  extra,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: React.ReactNode;
+  tone: "red" | "orange" | "green";
+  /** destaca o número em vermelho (só quando há atraso) */
+  alert?: boolean;
+  extra?: { value: number; hint: string };
+}) {
   return (
-    <div className={`rounded-xl border p-3 ${styles}`}>
-      <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
-        {icon}
-        {label}
+    <Card>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <CardIcon tone={tone}>{icon}</CardIcon>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">{label}</p>
+          <div className="flex items-end gap-5">
+            <div>
+              <p className={`text-2xl font-bold tabular-nums leading-tight ${alert ? "text-red-600" : "text-neutral-900"}`}>{value}</p>
+              <p className="text-xs text-neutral-500">{hint}</p>
+            </div>
+            {extra && (
+              <div>
+                <p className={`text-2xl font-bold tabular-nums leading-tight ${alert ? "text-red-600" : "text-neutral-900"}`}>{extra.value}</p>
+                <p className="text-xs text-neutral-500">{extra.hint}</p>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-      <p className="mt-1 text-3xl font-bold tabular-nums leading-none">{value}</p>
-      <p className="mt-1 text-xs opacity-70">{hint}</p>
-    </div>
+    </Card>
   );
 }
 
