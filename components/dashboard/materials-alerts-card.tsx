@@ -71,13 +71,13 @@ export async function MaterialsAlertsCard() {
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        {/* resumo: cartões brancos com uma faixa de cor na lateral (verde = em dia, vermelho = acabou, laranja = atrasado) */}
+        {/* resumo: cartões brancos com uma faixinha reta de cor na lateral, como uma fita (verde = em dia, vermelho = acabou, laranja = atrasado) */}
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             href="/compras/materias-primas/relatorio"
-            className="relative overflow-hidden rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
+            className="relative rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
           >
-            <span className={`absolute inset-y-0 left-0 w-1 ${zeroed.length > 0 ? "bg-red-500" : "bg-emerald-500"}`} />
+            <span className={`absolute inset-y-3 left-0 w-1 ${zeroed.length > 0 ? "bg-red-500" : "bg-emerald-500"}`} />
             <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-500">
               <PackageX className="h-3.5 w-3.5 text-neutral-400" />
               Zeradas no estoque
@@ -86,9 +86,9 @@ export async function MaterialsAlertsCard() {
           </Link>
           <Link
             href="/compras/materias-primas/recebimento"
-            className="relative overflow-hidden rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
+            className="relative rounded-xl border border-neutral-200 bg-white py-3 pl-4 pr-3 transition-colors hover:bg-neutral-50"
           >
-            <span className={`absolute inset-y-0 left-0 w-1 ${late.length > 0 ? "bg-orange-500" : "bg-emerald-500"}`} />
+            <span className={`absolute inset-y-3 left-0 w-1 ${late.length > 0 ? "bg-orange-500" : "bg-emerald-500"}`} />
             <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-500">
               <Truck className="h-3.5 w-3.5 text-neutral-400" />
               Entregas em atraso
@@ -115,9 +115,9 @@ export async function MaterialsAlertsCard() {
                 <li key={m.id}>
                   <Link
                     href="/compras/materias-primas/relatorio"
-                    className="relative flex items-center justify-between gap-3 overflow-hidden rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
+                    className="relative flex items-center justify-between gap-3 rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
                   >
-                    <span className="absolute inset-y-0 left-0 w-1 bg-red-500" />
+                    <span className="absolute inset-y-2 left-0 w-1 bg-red-500" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-neutral-900">{m.name}</span>
                       <span className="block text-xs text-neutral-500">contado em {dayLabel(m.countDate)}</span>
@@ -146,9 +146,9 @@ export async function MaterialsAlertsCard() {
                 <li key={item.id}>
                   <Link
                     href="/compras/materias-primas/recebimento"
-                    className="relative flex items-center justify-between gap-3 overflow-hidden rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
+                    className="relative flex items-center justify-between gap-3 rounded-lg border border-neutral-100 bg-white py-2 pl-4 pr-3 text-sm hover:bg-neutral-50"
                   >
-                    <span className="absolute inset-y-0 left-0 w-1 bg-orange-500" />
+                    <span className="absolute inset-y-2 left-0 w-1 bg-orange-500" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-neutral-900">{item.name}</span>
                       <span className="block truncate text-xs text-neutral-500">

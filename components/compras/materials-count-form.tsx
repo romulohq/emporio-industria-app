@@ -3,7 +3,7 @@
 import { enterGoesToNextField } from "@/lib/ui/enter-next-field";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Link2, Pencil, Search, X } from "lucide-react";
+import { ChevronRight, Link2, Pencil, Search, X, Info } from "lucide-react";
 import { CoverageBar } from "@/components/stock/coverage-bar";
 import { saveMaterialCount, updateMaterialLimits } from "@/app/(app)/compras/materias-primas/actions";
 import { coverageOf } from "@/lib/stock/coverage";
@@ -143,7 +143,8 @@ export function MaterialsCountForm({ date, rows }: { date: string; rows: Materia
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        {/* a explicação só aparece ao passar o mouse (ou focar) na data, para não ocupar a tela */}
+        <div className="group relative">
           <label className="flex items-center gap-2 text-sm text-neutral-600">
             Data da contagem
             <input
@@ -152,10 +153,14 @@ export function MaterialsCountForm({ date, rows }: { date: string; rows: Materia
               onChange={(e) => e.target.value && router.push(`/compras/materias-primas?data=${e.target.value}`)}
               className="rounded-md border border-neutral-300 px-2 py-1 text-sm text-neutral-900"
             />
+            <Info className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
           </label>
-          <p className="mt-1 max-w-md text-xs text-neutral-500">
-            Última contagem: é o dia em que o estoque foi conferido. O que você digitar fica salvo neste dia, e o Relatório de compras sempre usa a
-            contagem mais recente de cada item. Para ver ou corrigir outro dia, troque a data.
+          <p
+            role="tooltip"
+            className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-80 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs leading-relaxed text-neutral-600 shadow-lg group-focus-within:block group-hover:block"
+          >
+            <strong className="font-semibold text-neutral-800">Última contagem:</strong> é o dia em que o estoque foi conferido. O que você digitar fica salvo
+            neste dia, e o Relatório de compras sempre usa a contagem mais recente de cada item. Para ver ou corrigir outro dia, troque a data.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
