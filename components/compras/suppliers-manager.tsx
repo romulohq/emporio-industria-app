@@ -6,13 +6,13 @@ import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { deleteSupplier, saveSupplier } from "@/app/(app)/compras/materias-primas/fornecedores/actions";
 import { groupMaterials } from "@/lib/compras/stock-materials";
 
-export type SupplierRow = { id: string; name: string; contact: string; phone: string; notes: string; active: boolean; materialIds: string[] };
+export type SupplierRow = { id: string; name: string; contact: string; phone: string; notes: string; active: boolean; defaultLeadDays: number | null; materialIds: string[] };
 export type MaterialOption = { id: string; name: string; groupName: string; position: number };
 
-type Draft = { id: string | null; name: string; contact: string; phone: string; notes: string; active: boolean; materialIds: Set<string> };
+type Draft = { id: string | null; name: string; contact: string; phone: string; notes: string; active: boolean; defaultLeadDays: number | null; materialIds: Set<string> };
 
 const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const emptyDraft = (): Draft => ({ id: null, name: "", contact: "", phone: "", notes: "", active: true, materialIds: new Set() });
+const emptyDraft = (): Draft => ({ id: null, name: "", contact: "", phone: "", notes: "", active: true, defaultLeadDays: null, materialIds: new Set() });
 const MAX_CHIPS = 4;
 
 /** Cadastro dos fornecedores de matérias-primas: contato, telefone e os itens da lista que cada um fornece. */
@@ -68,6 +68,7 @@ export function SuppliersManager({ suppliers, materials }: { suppliers: Supplier
         phone: draft.phone,
         notes: draft.notes,
         active: draft.active,
+        default_lead_days: draft.defaultLeadDays,
         material_ids: [...draft.materialIds],
       });
       if (result.error) {
@@ -101,7 +102,7 @@ export function SuppliersManager({ suppliers, materials }: { suppliers: Supplier
       {draft && (
         <section className="space-y-3 rounded-lg border border-orange-200 bg-orange-50/30 p-4">
           <h2 className="text-sm font-semibold text-neutral-900">{draft.id ? "Editar fornecedor" : "Novo fornecedor"}</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="space-y-1 text-xs font-medium text-neutral-600">
               Fornecedor
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={field} maxLength={120} autoFocus />
@@ -113,6 +114,24 @@ export function SuppliersManager({ suppliers, materials }: { suppliers: Supplier
             <label className="space-y-1 text-xs font-medium text-neutral-600">
               Telefone
               <input value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} className={field} maxLength={40} inputMode="tel" />
+            </label>
+            <label
+              className="space-y-1 text-xs font-medium text-neutral-600"
+              title="Ao escolher este fornecedor para um item no Relatório de compras, o prazo do item já vem com esse valor (dá para mudar item a item)."
+            >
+              Prazo padrão de entrega
+              <select
+                value={draft.defaultLeadDays ?? ""}
+                onChange={(e) => setDraft({ ...draft, defaultLeadDays: e.target.value ? Number(e.target.value) : null })}
+                className={field}
+              >
+                <option value="">Sem padrão</option>
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((d) => (
+                  <option key={d} value={d}>
+                    {d} {d === 1 ? "dia" : "dias"}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex items-end gap-2 pb-1.5 text-sm text-neutral-700">
               <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} className="h-4 w-4 accent-orange-600" />
@@ -217,6 +236,7 @@ export function SuppliersManager({ suppliers, materials }: { suppliers: Supplier
               <th className="px-4 py-2">Fornecedor</th>
               <th className="px-3 py-2">Contato</th>
               <th className="px-3 py-2">Telefone</th>
+              <th className="px-3 py-2">Prazo padrão</th>
               <th className="px-3 py-2">Itens que fornece</th>
               <th className="w-12 px-3 py-2" />
             </tr>
@@ -232,6 +252,7 @@ export function SuppliersManager({ suppliers, materials }: { suppliers: Supplier
                   </td>
                   <td className="px-3 py-2 text-neutral-600">{s.contact || "—"}</td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums text-neutral-600">{s.phone || "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-neutral-600">{s.defaultLeadDays ? `${s.defaultLeadDays} ${s.defaultLeadDays === 1 ? "dia" : "dias"}` : "—"}</td>
                   <td className="px-3 py-2">
                     {names.length === 0 ? (
                       <span className="text-neutral-300">—</span>

@@ -386,6 +386,8 @@ export type Supplier = {
   phone: string | null;
   notes: string | null;
   active: boolean;
+  /** prazo de entrega padrão, em dias desde o pedido (vazio: sem padrão) */
+  default_lead_days: number | null;
   created_at: string;
 };
 

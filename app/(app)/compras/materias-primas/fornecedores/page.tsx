@@ -26,6 +26,7 @@ export default async function FornecedoresPage() {
     phone: (s.phone as string | null) ?? "",
     notes: (s.notes as string | null) ?? "",
     active: Boolean(s.active),
+    defaultLeadDays: (s.default_lead_days as number | null) ?? null,
     materialIds: byMaterial.get(s.id as string) ?? [],
   }));
   const options: MaterialOption[] = (materials ?? []).map((m) => ({

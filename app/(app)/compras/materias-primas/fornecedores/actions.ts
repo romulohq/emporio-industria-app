@@ -22,6 +22,7 @@ const supplierSchema = z.object({
   phone: optionalText(40),
   notes: optionalText(500),
   active: z.boolean(),
+  default_lead_days: z.number().int().min(1).max(30).nullable(),
   material_ids: z.array(z.string().uuid()).max(400),
 });
 

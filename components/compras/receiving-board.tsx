@@ -129,18 +129,26 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
 
       {stats.total > 0 && (
         <div>
-          <div className="flex h-2.5 overflow-hidden rounded-full bg-neutral-100" role="img" aria-label="Andamento do recebimento">
-            <div className="bg-green-500" style={{ width: `${(stats.recebido / stats.total) * 100}%` }} />
-            <div className="bg-red-400" style={{ width: `${(stats.faltou / stats.total) * 100}%` }} />
-            <div className="bg-amber-300" style={{ width: `${((stats.aguardando - stats.late) / stats.total) * 100}%` }} />
-            <div className="bg-red-600" style={{ width: `${(stats.late / stats.total) * 100}%` }} />
+          {/* só a porcentagem do que já chegou; o que falta receber é o resto da barra */}
+          <div
+            className="h-2.5 overflow-hidden rounded-full bg-neutral-100"
+            role="progressbar"
+            aria-label="Itens já recebidos"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((stats.recebido / stats.total) * 100)}
+          >
+            <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(stats.recebido / stats.total) * 100}%` }} />
           </div>
-          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-neutral-500">
-            <Legend color="bg-green-500" label="Recebido" />
-            <Legend color="bg-red-400" label="Faltou" />
-            <Legend color="bg-amber-300" label="Aguardando" />
-            <Legend color="bg-red-600" label="Em atraso" />
-          </div>
+          <p className="mt-1.5 text-xs text-neutral-500">
+            <span className="font-semibold tabular-nums text-neutral-700">{Math.round((stats.recebido / stats.total) * 100)}%</span> recebido · {stats.recebido} de {stats.total} itens
+            {stats.aguardando > 0 && (
+              <>
+                {" "}
+                · faltam receber <span className="font-semibold tabular-nums text-neutral-700">{stats.aguardando}</span>
+              </>
+            )}
+          </p>
         </div>
       )}
 
@@ -381,15 +389,6 @@ function Kpi({
         </div>
       </div>
     </Card>
-  );
-}
-
-function Legend({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={`h-2 w-2 rounded-full ${color}`} />
-      {label}
-    </span>
   );
 }
 

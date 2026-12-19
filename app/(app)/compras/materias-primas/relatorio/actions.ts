@@ -52,6 +52,11 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
     changes.ordered = false;
     changes.ordered_at = null;
   }
+  // o fornecedor escolhido traz o prazo de entrega padrão dele (a menos que o prazo tenha sido enviado junto)
+  if (patch.supplier_id && patch.lead_days === undefined) {
+    const { data: supplier } = await supabase.from("suppliers").select("default_lead_days").eq("id", patch.supplier_id).maybeSingle();
+    if (supplier?.default_lead_days) changes.lead_days = supplier.default_lead_days;
+  }
   if (patch.ordered === true) {
     const missing = ids.filter((id) => (patch.supplier_id !== undefined ? patch.supplier_id : (currentSupplier.get(id) ?? null)) === null);
     if (missing.length > 0) return { error: "Relacione o item com um fornecedor antes de marcar que o pedido foi feito." };
@@ -201,17 +206,22 @@ async function writeStockSnapshot(supabase: Awaited<ReturnType<typeof createClie
   return !error;
 }
 
-/** "Iniciar compras": abre o ciclo novo, congela o último estoque contado e zera a lista de trabalho (os fornecedores ficam). */
-export async function startPurchaseCycle(): Promise<PurchaseResult> {
+/**
+ * "Iniciar compras": abre o ciclo novo, congela o último estoque contado e zera a lista de trabalho (os fornecedores ficam).
+ * Sem `manual`, só vale quando chegou o dia da compra; com `manual` (botão "Iniciar nova compra") vale a qualquer dia.
+ */
+export async function startPurchaseCycle(manual = false): Promise<PurchaseResult> {
   const { userId } = await requireComprasAccess("compras-materias");
   const supabase = await createClient();
   const today = fortalezaDateISO();
 
   const [weekday, { data: latest }] = await Promise.all([
     readPurchaseDay(),
-    supabase.from("purchase_cycles").select("cycle_date").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("purchase_cycles").select("cycle_date, started_at").order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  if (!cycleIsDue(((latest?.cycle_date as string | undefined) ?? null), today, weekday)) return { error: "A compra desta semana já foi iniciada." };
+  // clique duplo: um ciclo iniciado há instantes não é iniciado de novo
+  if (latest && Date.now() - Date.parse(latest.started_at as string) < 30_000) return { error: "A compra acabou de ser iniciada." };
+  if (manual !== true && !cycleIsDue(((latest?.cycle_date as string | undefined) ?? null), today, weekday)) return { error: "A compra desta semana já foi iniciada." };
 
   // pedido feito e ainda não finalizado não pode ser jogado fora
   const { data: ordered } = await supabase.from("purchase_draft_items").select("material_id").eq("ordered", true).eq("hidden", false).not("supplier_id", "is", null);
@@ -220,7 +230,7 @@ export async function startPurchaseCycle(): Promise<PurchaseResult> {
   }
 
   const { data: cycle, error } = await supabase.from("purchase_cycles").insert({ cycle_date: today, started_by: userId }).select("id").single();
-  if (error || !cycle) return { error: error?.code === "23505" ? "A compra desta semana já foi iniciada." : "Não foi possível iniciar as compras." };
+  if (error || !cycle) return { error: "Não foi possível iniciar as compras." };
   if (!(await writeStockSnapshot(supabase, cycle.id as string))) {
     await supabase.from("purchase_cycles").delete().eq("id", cycle.id as string);
     return { error: "Não foi possível guardar o estoque. Tente de novo." };

@@ -9,6 +9,7 @@ const TABS = [
   { href: "/compras/materias-primas/relatorio", label: "Relatório de compras" },
   { href: "/compras/materias-primas/recebimento", label: "Recebimento em tempo real" },
   { href: "/compras/materias-primas/fornecedores", label: "Fornecedores" },
+  { href: "/compras/materias-primas/desempenho", label: "Desempenho dos fornecedores" },
 ];
 
 export function MaterialsTabs() {

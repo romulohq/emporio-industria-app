@@ -108,6 +108,41 @@ export function StartPurchaseCard({
   );
 }
 
+/** "Iniciar nova compra": abre um ciclo novo a qualquer dia (compra adiantada ou remarcada), depois de confirmar. */
+export function StartNewCycleButton() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (
+            !window.confirm(
+              "Iniciar uma nova compra agora?\n\n• O relatório recomeça: quantidades, pedidos feitos e marcações são zerados (fornecedores, prazos e itens ocultos continuam).\n• O estoque é trocado pela última contagem.\n• O que ficou atrasado, faltou ou chegou a menos vira incidência para você dar a devolutiva."
+            )
+          )
+            return;
+          setError(null);
+          startTransition(async () => {
+            const result = await startPurchaseCycle(true);
+            if (result.error) setError(result.error);
+            else router.refresh();
+          });
+        }}
+        title="Começa uma compra nova agora, mesmo fora do dia de compra."
+        className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-sm font-medium text-orange-800 hover:bg-orange-100 disabled:opacity-60"
+      >
+        <Play className="h-4 w-4" />
+        {pending ? "Iniciando..." : "Iniciar nova compra"}
+      </button>
+      {error && <span className="text-sm text-red-600">{error}</span>}
+    </>
+  );
+}
+
 /** "Atualizar estoque": troca o estoque congelado do ciclo pela última contagem de cada item. */
 export function RefreshStockButton() {
   const router = useRouter();

@@ -23,7 +23,7 @@ export default async function RelatorioDeComprasPage() {
     supabase.from("stock_materials").select("id, name, group_name, unit, min_quantity, position").eq("active", true).order("position"),
     // o último estoque de cada item: a contagem mais recente
     supabase.from("stock_material_counts").select("material_id, quantity, count_date").order("count_date", { ascending: false }).limit(4000),
-    supabase.from("suppliers").select("id, name, contact, phone").eq("active", true).order("name"),
+    supabase.from("suppliers").select("id, name, contact, phone, default_lead_days").eq("active", true).order("name"),
     supabase.from("stock_material_suppliers").select("material_id, supplier_id"),
     supabase.from("purchase_draft_items").select("*"),
     // o estoque congelado do ciclo em andamento
@@ -101,6 +101,7 @@ export default async function RelatorioDeComprasPage() {
     name: s.name as string,
     contact: (s.contact as string | null) ?? "",
     phone: (s.phone as string | null) ?? "",
+    defaultLeadDays: (s.default_lead_days as number | null) ?? null,
   }));
   const draftMap: Record<string, DraftRow> = Object.fromEntries(
     (drafts ?? []).map((d) => [

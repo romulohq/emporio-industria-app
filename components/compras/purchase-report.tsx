@@ -6,7 +6,7 @@ import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeO
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
-import { PurchaseDaySelect, RefreshStockButton } from "@/components/compras/purchase-cycle-ui";
+import { PurchaseDaySelect, RefreshStockButton, StartNewCycleButton } from "@/components/compras/purchase-cycle-ui";
 import type { Weekday } from "@/lib/types/database.types";
 import { groupOrderForPrint, inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
 
@@ -22,7 +22,7 @@ export type ReportRow = {
   /** fornecedores cadastrados para este item (aparecem primeiro na lista) */
   supplierIds: string[];
 };
-export type SupplierOption = { id: string; name: string; contact: string; phone: string };
+export type SupplierOption = { id: string; name: string; contact: string; phone: string; defaultLeadDays: number | null };
 export type DraftRow = {
   hidden: boolean;
   flagged: boolean;
@@ -114,6 +114,11 @@ export function PurchaseReport({
       const merged = { ...cur, ...patch, ...(quantities[id] !== undefined ? { quantity: quantities[id] } : {}) };
       // trocar o fornecedor desfaz o "pedido feito" (o servidor faz o mesmo)
       if (patch.supplierId !== undefined && patch.ordered === undefined) merged.ordered = false;
+      // o fornecedor escolhido traz o prazo de entrega padrão dele (o servidor faz o mesmo)
+      if (patch.supplierId && patch.leadDays === undefined) {
+        const standard = supplierById.get(patch.supplierId)?.defaultLeadDays;
+        if (standard) merged.leadDays = standard;
+      }
       next[id] = merged;
     }
     draftsRef.current = next;
@@ -401,6 +406,7 @@ export function PurchaseReport({
           Imprimir
         </button>
         {cycle && <RefreshStockButton />}
+        <StartNewCycleButton />
         <span className="md:hidden">
           <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} label="Ações em massa" />
         </span>
