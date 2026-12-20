@@ -215,6 +215,8 @@ export type ManualProduction = {
   updated_at: string;
 };
 
+export type MaterialHighlight = { count_date: string; material_id: string; color: string; updated_by: string | null; updated_at: string };
+
 export type StockHighlight = {
   count_date: string;
   product_id: string;
@@ -806,6 +808,12 @@ export type Database = {
         Row: ScheduleItem;
         Insert: Partial<ScheduleItem>;
         Update: Partial<ScheduleItem>;
+        Relationships: Relationship[];
+      };
+      material_highlights: {
+        Row: MaterialHighlight;
+        Insert: Partial<MaterialHighlight>;
+        Update: Partial<MaterialHighlight>;
         Relationships: Relationship[];
       };
       stock_highlights: {

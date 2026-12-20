@@ -8,7 +8,7 @@ import { PurchaseIncidents, type IncidentView, type ResolvedIncidentView } from 
 import { PurchaseReport, type DraftRow, type ReportRow, type SupplierOption } from "@/components/compras/purchase-report";
 
 export default async function RelatorioDeComprasPage() {
-  const { profile } = await requireMenuAccess("compras");
+  await requireMenuAccess("compras");
   const supabase = await createClient();
   const today = fortalezaDateISO();
 
@@ -122,6 +122,7 @@ export default async function RelatorioDeComprasPage() {
       rows={rows}
       suppliers={options}
       initialDrafts={draftMap}
+      today={today}
       lock={locked && cycle ? { byName: (cycle.started_by_name as string | null) ?? "Alguém", sinceLabel, stockLabel: stockLabel ?? "" } : null}
       order={order.items.map((i) => ({ id: i.id, materialId: i.materialId, name: i.name, supplierId: i.supplierId, supplierName: i.supplierName, quantity: i.quantity, unit: i.unit, status: i.status }))}
       incidents={<PurchaseIncidents key="incidentes" open={incidentViews} resolved={resolvedViews} today={today} />}

@@ -183,41 +183,80 @@ const KIND_CHIP: Record<PurchaseIncidentKind, string> = {
   chegou_menos: "bg-amber-50 text-amber-800",
 };
 
-/** Incidências do ciclo anterior: cada uma pede uma devolutiva, que fica registrada. */
+const BULK_OPTIONS: { value: PurchaseIncidentResolution; label: string }[] = [
+  { value: "recomprar", label: "Comprar de novo neste pedido" },
+  { value: "trocar_fornecedor", label: "Comprar de outro fornecedor" },
+  { value: "ainda_chega", label: "Ainda vai chegar" },
+  { value: "ja_chegou", label: "Já chegou" },
+  { value: "cancelar", label: "Não preciso mais" },
+];
+
+type Choice = { resolution?: PurchaseIncidentResolution; date: string };
+
+/**
+ * Incidências do ciclo anterior: uma linha por incidência, com a devolutiva escolhida num menu suspenso e uma ação em
+ * massa para resolver várias de uma vez. Registrar é opcional; fica guardado e alimenta o desempenho dos fornecedores.
+ */
 export function PurchaseIncidents({ open, resolved, today }: { open: IncidentView[]; resolved: ResolvedIncidentView[]; today: string }) {
   const router = useRouter();
-  const [choice, setChoice] = useState<Record<string, { resolution?: PurchaseIncidentResolution; date: string; note: string }>>({});
-  const [busy, setBusy] = useState<string | null>(null);
+  const tomorrow = addDaysISO(today, 1);
+  const [choice, setChoice] = useState<Record<string, Choice>>({});
+  const [bulkDate, setBulkDate] = useState(tomorrow);
+  const [bulkResolution, setBulkResolution] = useState<PurchaseIncidentResolution | "">("");
+  const [busy, setBusy] = useState<string | "all" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
-  const [, startTransition] = useTransition();
 
   if (open.length === 0 && resolved.length === 0) return null;
-  const stateOf = (id: string) => choice[id] ?? { date: addDaysISO(today, 1), note: "" };
-  const patch = (id: string, next: Partial<{ resolution: PurchaseIncidentResolution; date: string; note: string }>) =>
-    setChoice((cur) => ({ ...cur, [id]: { ...stateOf(id), ...next } }));
+  const stateOf = (id: string): Choice => choice[id] ?? { date: tomorrow };
+  const patch = (id: string, next: Partial<Choice>) => setChoice((cur) => ({ ...cur, [id]: { ...(cur[id] ?? { date: tomorrow }), ...next } }));
+  const chosen = open.filter((i) => stateOf(i.itemId).resolution);
 
-  function save(i: IncidentView) {
-    const s = stateOf(i.itemId);
-    if (!s.resolution) return;
-    setBusy(i.itemId);
+  function applyBulk(resolution: PurchaseIncidentResolution | "") {
+    setBulkResolution(resolution);
+    if (!resolution) return;
+    setChoice((cur) => {
+      const next = { ...cur };
+      for (const i of open) if (resolutionsFor(i.kind).includes(resolution)) next[i.itemId] = { ...(cur[i.itemId] ?? { date: bulkDate }), resolution, date: bulkDate };
+      return next;
+    });
+  }
+
+  function changeBulkDate(date: string) {
+    setBulkDate(date);
+    setChoice((cur) => {
+      const next = { ...cur };
+      for (const i of open) if (cur[i.itemId]?.resolution === "ainda_chega") next[i.itemId] = { ...cur[i.itemId], date };
+      return next;
+    });
+  }
+
+  async function register(items: IncidentView[], key: string) {
+    setBusy(key);
     setError(null);
-    startTransition(async () => {
+    const failures: string[] = [];
+    for (const i of items) {
+      const s = stateOf(i.itemId);
+      if (!s.resolution) continue;
       const result = await resolveIncident({
         item_id: i.itemId,
         resolution: s.resolution,
         new_expected_date: s.resolution === "ainda_chega" ? s.date : null,
-        note: s.note.trim() || null,
+        note: null,
       });
-      setBusy(null);
-      if (result.error) setError(result.error);
-      else router.refresh();
-    });
+      if (result.error) failures.push(`${i.name}: ${result.error}`);
+    }
+    setBusy(null);
+    if (failures.length > 0) setError(failures.join(" · "));
+    router.refresh();
   }
+
+  const select =
+    "h-7 rounded-md border bg-white px-1.5 text-base focus:border-orange-400 focus:outline-none sm:text-xs";
 
   return (
     <section className={`rounded-xl border bg-white ${open.length > 0 ? "border-orange-200" : "border-neutral-200"}`}>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
         {open.length > 0 ? <AlertTriangle className="h-4 w-4 text-orange-600" /> : <CheckCircle2 className="h-4 w-4 text-green-600" />}
         <h2 className="text-sm font-semibold text-neutral-900">Incidências do ciclo anterior</h2>
         {open.length > 0 ? (
@@ -227,7 +266,7 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
         ) : (
           <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">todas resolvidas</span>
         )}
-        {open.length > 0 && <span className="text-xs text-neutral-500">Registrar a devolutiva é opcional: ela deixa guardado o que foi feito e alimenta o desempenho dos fornecedores.</span>}
+        {open.length > 0 && <span className="text-xs text-neutral-400">Registrar a devolutiva é opcional.</span>}
         {resolved.length > 0 && (
           <button type="button" onClick={() => setShowResolved((v) => !v)} className="ml-auto inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800">
             {resolved.length} {resolved.length === 1 ? "resolvida" : "resolvidas"}
@@ -236,69 +275,92 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
         )}
       </header>
 
+      {open.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 bg-neutral-50/70 px-4 py-1.5">
+          <span className="text-xs font-medium text-neutral-500">Ações em massa</span>
+          <select value={bulkResolution} onChange={(e) => applyBulk(e.target.value as PurchaseIncidentResolution | "")} aria-label="Aplicar a todas as incidências" className={`${select} border-neutral-200 text-neutral-700`}>
+            <option value="">Aplicar a todas…</option>
+            {BULK_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {bulkResolution === "ainda_chega" && (
+            <input type="date" min={today} value={bulkDate} onChange={(e) => changeBulkDate(e.target.value)} aria-label="Nova previsão para todas" className={`${select} border-neutral-200`} />
+          )}
+          {chosen.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => register(chosen, "all")}
+                disabled={busy !== null}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-orange-600 px-3 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {busy === "all" ? "Registrando..." : `Registrar ${chosen.length === open.length ? "todas" : `as escolhidas`} (${chosen.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChoice({});
+                  setBulkResolution("");
+                }}
+                disabled={busy !== null}
+                className="text-xs text-neutral-500 hover:text-neutral-800"
+              >
+                Limpar
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {error && <p className="mx-4 mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       {open.length > 0 && (
         <ul className="divide-y divide-neutral-100 border-t border-neutral-100">
           {open.map((i) => {
-            const s = stateOf(i.itemId);
+            const st = stateOf(i.itemId);
             return (
-              <li key={i.itemId} className="space-y-2 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-sm font-semibold text-neutral-900">{i.name}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${KIND_CHIP[i.kind]}`}>{KIND_LABEL[i.kind]}</span>
-                  <span className="text-xs text-neutral-500">
+              <li key={i.itemId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+                <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+                  <span className="truncate text-[13px] font-semibold text-neutral-900" title={i.name}>
+                    {i.name}
+                  </span>
+                  <span className={`shrink-0 rounded-full px-2 py-px text-[10px] font-semibold ${KIND_CHIP[i.kind]}`}>{KIND_LABEL[i.kind]}</span>
+                  <span className="truncate text-xs text-neutral-500">
                     {i.supplierName} · {detailOf(i)}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {resolutionsFor(i.kind).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => patch(i.itemId, { resolution: r })}
-                      aria-pressed={s.resolution === r}
-                      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                        s.resolution === r ? "border-orange-500 bg-orange-50 text-orange-700" : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
-                      }`}
-                    >
-                      {resolutionLabel(r, i.kind)}
-                    </button>
-                  ))}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <select
+                    value={st.resolution ?? ""}
+                    onChange={(e) => patch(i.itemId, { resolution: (e.target.value || undefined) as PurchaseIncidentResolution | undefined })}
+                    aria-label={`Devolutiva de ${i.name}`}
+                    className={`${select} w-52 ${st.resolution ? "border-orange-300 bg-orange-50 text-orange-800" : "border-neutral-200 text-neutral-500"}`}
+                  >
+                    <option value="">Escolher devolutiva…</option>
+                    {resolutionsFor(i.kind).map((r) => (
+                      <option key={r} value={r}>
+                        {resolutionLabel(r, i.kind)}
+                      </option>
+                    ))}
+                  </select>
+                  {st.resolution === "ainda_chega" && (
+                    <input type="date" min={today} value={st.date} onChange={(e) => patch(i.itemId, { date: e.target.value })} aria-label={`Nova previsão de ${i.name}`} className={`${select} border-neutral-200`} />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => register([i], i.itemId)}
+                    disabled={!st.resolution || busy !== null || (st.resolution === "ainda_chega" && !st.date)}
+                    aria-label={`Registrar devolutiva de ${i.name}`}
+                    title="Registrar devolutiva"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-orange-600 text-white hover:bg-orange-700 disabled:bg-neutral-100 disabled:text-neutral-300"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                {s.resolution && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {s.resolution === "ainda_chega" && (
-                      <label className="flex items-center gap-1.5 text-xs text-neutral-600">
-                        Nova previsão
-                        <input
-                          type="date"
-                          min={today}
-                          value={s.date}
-                          onChange={(e) => patch(i.itemId, { date: e.target.value })}
-                          className="rounded-md border border-neutral-300 px-2 py-1 text-base sm:text-xs"
-                        />
-                      </label>
-                    )}
-                    <input
-                      value={s.note}
-                      maxLength={300}
-                      onChange={(e) => patch(i.itemId, { note: e.target.value })}
-                      placeholder="Observação (opcional)"
-                      aria-label={`Observação sobre ${i.name}`}
-                      className="min-w-48 flex-1 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-base placeholder:text-neutral-400 focus:border-orange-400 focus:bg-white focus:outline-none sm:text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => save(i)}
-                      disabled={busy === i.itemId || (s.resolution === "ainda_chega" && !s.date)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      {busy === i.itemId ? "Registrando..." : "Registrar devolutiva"}
-                    </button>
-                  </div>
-                )}
               </li>
             );
           })}
@@ -308,9 +370,9 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
       {showResolved && resolved.length > 0 && (
         <ul className="divide-y divide-neutral-100 border-t border-neutral-100 bg-neutral-50/60">
           {resolved.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2 text-xs text-neutral-600">
+            <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-1.5 text-xs text-neutral-600">
               <span className="font-medium text-neutral-800">{r.name}</span>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${KIND_CHIP[r.kind]}`}>{KIND_LABEL[r.kind]}</span>
+              <span className={`rounded-full px-2 py-px text-[10px] font-semibold ${KIND_CHIP[r.kind]}`}>{KIND_LABEL[r.kind]}</span>
               <span>{r.supplierName}</span>
               <span className="text-neutral-400">→</span>
               <span className="font-medium text-green-700">

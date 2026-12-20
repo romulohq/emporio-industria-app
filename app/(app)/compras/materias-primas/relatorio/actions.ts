@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
 import { incidentKind, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
 import { daysLate } from "@/lib/compras/purchases";

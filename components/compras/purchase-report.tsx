@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeOff, Eye, Printer, Search, ShoppingBag, Truck, X } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeOff, Eye, Eraser, Printer, Search, ShoppingBag, Truck, Underline, X } from "lucide-react";
+import { MarkerIcon } from "@/components/icons/marker-icon";
+import { HIGHLIGHT_COLORS, composeMark, parseMark } from "@/lib/stock/highlights";
+import { clearMaterialHighlights, setMaterialHighlight, useMaterialHighlights } from "@/lib/compras/material-highlights";
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
@@ -63,6 +66,7 @@ export function PurchaseReport({
   rows,
   suppliers,
   initialDrafts,
+  today,
   lock,
   order,
   incidents,
@@ -70,6 +74,8 @@ export function PurchaseReport({
   rows: ReportRow[];
   suppliers: SupplierOption[];
   initialDrafts: Record<string, DraftRow>;
+  /** dia de hoje: as marcas do marca-texto valem só para ele */
+  today: string;
   /** compra em andamento: o estoque está travado (null: o estoque acompanha a contagem) */
   lock: { byName: string; sinceLabel: string; stockLabel: string } | null;
   /** itens do pedido já finalizado (editáveis nos três pontinhos) */
@@ -81,6 +87,16 @@ export function PurchaseReport({
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("setor");
   const [query, setQuery] = useState("");
+  // marca-texto: null = desligado; senão a cor em uso, "underline" ou "eraser"
+  const highlights = useMaterialHighlights(today);
+  const [pen, setPen] = useState<string | null>(null);
+  function markItem(id: string) {
+    if (pen === null) return;
+    const current = parseMark(highlights[id]);
+    if (pen === "eraser") setMaterialHighlight(today, id, null);
+    else if (pen === "underline") setMaterialHighlight(today, id, composeMark({ ...current, underline: !current.underline }));
+    else setMaterialHighlight(today, id, composeMark({ ...current, color: current.color === pen ? null : pen }));
+  }
   const [message, setMessage] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
@@ -373,6 +389,62 @@ export function PurchaseReport({
 
       {incidents}
 
+      {pen !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm print:hidden">
+          <MarkerIcon className="h-4 w-4 text-orange-600" />
+          <span className="font-medium text-neutral-800">Marca-texto</span>
+          <span className="text-xs text-neutral-500">Escolha a cor ou o sublinhado e clique nos itens. As marcas valem só para este dia.</span>
+          <div className="ml-1 flex items-center gap-1.5">
+            {HIGHLIGHT_COLORS.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setPen(c.value)}
+                aria-label={c.label}
+                title={c.label}
+                aria-pressed={pen === c.value}
+                className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${pen === c.value ? "border-neutral-800" : "border-white shadow-[0_0_0_1px_rgb(212,212,212)]"}`}
+                style={{ backgroundColor: c.value }}
+              >
+                {pen === c.value && <Check className="h-3 w-3 text-neutral-800" strokeWidth={3} />}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPen("underline")}
+              aria-label="Sublinhar"
+              title="Sublinhar: clique num item para sublinhar (de novo, para tirar). Dá para sublinhar e marcar com cor"
+              aria-pressed={pen === "underline"}
+              className={`ml-1 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${pen === "underline" ? "border-neutral-800 bg-neutral-100 text-neutral-900" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50"}`}
+            >
+              <Underline className="h-3.5 w-3.5" />
+              Sublinhar
+            </button>
+            <button
+              type="button"
+              onClick={() => setPen("eraser")}
+              aria-label="Borracha"
+              title="Borracha: clique num item marcado para tirar a marca"
+              aria-pressed={pen === "eraser"}
+              className={`ml-1 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${pen === "eraser" ? "border-neutral-800 bg-neutral-100 text-neutral-900" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50"}`}
+            >
+              <Eraser className="h-3.5 w-3.5" />
+              Borracha
+            </button>
+          </div>
+          <div className="ml-auto flex items-center gap-3 text-xs">
+            {Object.keys(highlights).length > 0 && (
+              <button type="button" onClick={() => clearMaterialHighlights(today)} className="font-medium text-neutral-500 hover:text-red-600 hover:underline">
+                Limpar as marcas deste dia
+              </button>
+            )}
+            <button type="button" onClick={() => setPen(null)} className="font-semibold text-orange-700 hover:underline">
+              Concluir
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 2) ferramentas: pesquisar, classificar, agrupar por fornecedor e imprimir */}
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative">
@@ -384,6 +456,18 @@ export function PurchaseReport({
             className="w-48 rounded-lg border border-neutral-300 py-1.5 pl-8 pr-2 text-base focus:border-orange-500 focus:outline-none sm:text-sm"
           />
         </label>
+        <button
+          type="button"
+          onClick={() => setPen((current) => (current === null ? HIGHLIGHT_COLORS[0].value : null))}
+          aria-pressed={pen !== null}
+          aria-label="Marca-texto"
+          title="Marca-texto: escolha uma cor e clique nos itens para marcar"
+          className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+            pen !== null ? "border-orange-300 bg-orange-100 text-orange-700" : "border-neutral-300 text-neutral-500 hover:bg-neutral-50 hover:text-orange-600"
+          }`}
+        >
+          <MarkerIcon className="h-4 w-4" />
+        </button>
         <label className="flex items-center gap-1.5 text-sm text-neutral-600">
           Classificar
           <select
@@ -500,6 +584,9 @@ export function PurchaseReport({
                       draft={draftOf(r.id)}
                       suppliers={suppliers}
                       onChange={(patch) => apply([r.id], patch)}
+                      mark={highlights[r.id]}
+                      marking={pen !== null}
+                      onMark={() => markItem(r.id)}
                     />
                   ))}
               </div>
@@ -635,12 +722,28 @@ function ReportItem({
   draft,
   suppliers,
   onChange,
+  mark,
+  marking,
+  onMark,
 }: {
   row: ReportRow;
   draft: DraftRow;
   suppliers: SupplierOption[];
   onChange: (patch: Patch) => void;
+  /** marca-texto do item (cor e/ou sublinhado) */
+  mark: string | undefined;
+  /** o marca-texto está ligado: clicar no nome marca o item */
+  marking: boolean;
+  onMark: () => void;
 }) {
+  const parsed = parseMark(mark);
+  const markStyle: React.CSSProperties | undefined =
+    parsed.color || parsed.underline
+      ? {
+          ...(parsed.color ? { backgroundColor: parsed.color } : {}),
+          ...(parsed.underline ? { textDecorationLine: "underline", textDecorationThickness: "2px", textUnderlineOffset: "4px", textDecorationColor: "#171717" } : {}),
+        }
+      : undefined;
   const cov = row.stock === null ? null : coverageOf(row.stock, row.min);
   const level: CoverageLevel = cov?.level ?? "none";
   const suggested = suggestedQuantity(row);
@@ -655,10 +758,14 @@ function ReportItem({
         draft.ordered ? "bg-green-50/40" : ""
       } ${draft.hidden ? "[&>*:not(:last-child)]:pointer-events-none [&>*:not(:last-child)]:select-none [&>*:not(:last-child)]:opacity-35" : ""}`}
     >
-      <div className="min-w-0 flex-1 md:flex-none">
+      <div className={`min-w-0 flex-1 md:flex-none ${marking ? "cursor-pointer select-none" : ""}`} onClick={marking ? onMark : undefined}>
         <div className="flex items-center gap-2">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${LEVEL_DOT[level]}`} title={cov?.ratio !== null && cov ? `${Math.round((cov.ratio ?? 0) * 100)}% do mínimo` : "Sem mínimo ou sem contagem"} />
-          <span className={`min-w-0 break-words font-medium leading-snug text-neutral-900 ${row.name.length > 34 ? "text-xs" : "text-[13px]"}`} title={row.name}>
+          <span
+            className={`-mx-1 min-w-0 break-words rounded px-1 py-0.5 font-medium leading-snug text-neutral-900 [box-decoration-break:clone] [-webkit-box-decoration-break:clone] ${row.name.length > 34 ? "text-xs" : "text-[13px]"}`}
+            style={markStyle}
+            title={row.name}
+          >
             {row.name}
           </span>
         </div>

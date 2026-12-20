@@ -131,7 +131,6 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
           icon={<AlertTriangle className="h-[18px] w-[18px]" />}
           alert={stats.late > 0}
           hint={stats.late === 1 ? "produto atrasado" : "produtos atrasados"}
-          extra={{ value: stats.suppliersLate, hint: stats.suppliersLate === 1 ? "fornecedor" : "fornecedores" }}
         />
       </div>
 
@@ -367,7 +366,6 @@ function Kpi({
   icon,
   tone,
   alert,
-  extra,
 }: {
   label: string;
   value: number;
@@ -376,7 +374,6 @@ function Kpi({
   tone: "red" | "orange" | "green";
   /** destaca o número em vermelho (só quando há atraso) */
   alert?: boolean;
-  extra?: { value: number; hint: string };
 }) {
   return (
     <Card>
@@ -384,18 +381,8 @@ function Kpi({
         <CardIcon tone={tone}>{icon}</CardIcon>
         <div className="min-w-0">
           <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">{label}</p>
-          <div className="flex items-end gap-5">
-            <div>
-              <p className={`text-2xl font-bold tabular-nums leading-tight ${alert ? "text-red-600" : "text-neutral-900"}`}>{value}</p>
-              <p className="text-xs text-neutral-500">{hint}</p>
-            </div>
-            {extra && (
-              <div>
-                <p className={`text-2xl font-bold tabular-nums leading-tight ${alert ? "text-red-600" : "text-neutral-900"}`}>{extra.value}</p>
-                <p className="text-xs text-neutral-500">{extra.hint}</p>
-              </div>
-            )}
-          </div>
+          <p className={`text-2xl font-bold tabular-nums leading-tight ${alert ? "text-red-600" : "text-neutral-900"}`}>{value}</p>
+          <p className="text-xs text-neutral-500">{hint}</p>
         </div>
       </div>
     </Card>
