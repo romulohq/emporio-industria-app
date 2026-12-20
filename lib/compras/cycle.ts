@@ -1,43 +1,5 @@
-import { addDaysISO, weekdayOfISODate } from "@/lib/dates";
-import type { PurchaseIncidentKind, PurchaseIncidentResolution, PurchaseStatus, Weekday } from "@/lib/types/database.types";
+import type { PurchaseIncidentKind, PurchaseIncidentResolution, PurchaseStatus } from "@/lib/types/database.types";
 import { dueDate, isLate } from "@/lib/compras/purchases";
-
-/** Dias da semana em que a compra pode ser programada (o fim de semana não entra). */
-export const PURCHASE_DAYS: { value: Weekday; label: string }[] = [
-  { value: "monday", label: "Segunda-feira" },
-  { value: "tuesday", label: "Terça-feira" },
-  { value: "wednesday", label: "Quarta-feira" },
-  { value: "thursday", label: "Quinta-feira" },
-  { value: "friday", label: "Sexta-feira" },
-  { value: "saturday", label: "Sábado" },
-  { value: "sunday", label: "Domingo" },
-];
-
-export function isWeekday(value: unknown): value is Weekday {
-  return PURCHASE_DAYS.some((d) => d.value === value);
-}
-
-export function purchaseDayLabel(day: Weekday): string {
-  return PURCHASE_DAYS.find((d) => d.value === day)?.label ?? day;
-}
-
-/** O dia de compra mais recente até hoje (hoje, se hoje for o dia de compra). */
-export function lastPurchaseDay(today: string, weekday: Weekday): string {
-  for (let back = 0; back < 7; back += 1) {
-    const day = addDaysISO(today, -back);
-    if (weekdayOfISODate(day) === weekday) return day;
-  }
-  return today;
-}
-
-/**
- * Já passou o dia de compra desde o último ciclo? Então a compra nova está liberada e o relatório pede "Iniciar compras".
- * Sem dia de compra configurado, o recurso fica desligado (nunca pede).
- */
-export function cycleIsDue(latestCycleDate: string | null, today: string, weekday: Weekday | null): boolean {
-  if (!weekday) return false;
-  return latestCycleDate === null || latestCycleDate < lastPurchaseDay(today, weekday);
-}
 
 export type IncidentSource = {
   status: PurchaseStatus;

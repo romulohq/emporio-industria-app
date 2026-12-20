@@ -2,9 +2,7 @@ import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { displayName } from "@/lib/compras/stock-materials";
 import { fortalezaDateISO } from "@/lib/dates";
-import { cycleIsDue } from "@/lib/compras/cycle";
 import { loadOpenIncidents } from "@/lib/compras/incidents";
-import { readPurchaseDay } from "@/lib/compras/purchase-day";
 import { loadCurrentOrder } from "@/lib/compras/order";
 import { PurchaseIncidents, type IncidentView, type ResolvedIncidentView } from "@/components/compras/purchase-cycle-ui";
 import { PurchaseReport, type DraftRow, type ReportRow, type SupplierOption } from "@/components/compras/purchase-report";
@@ -14,15 +12,14 @@ export default async function RelatorioDeComprasPage() {
   const supabase = await createClient();
   const today = fortalezaDateISO();
 
-  const [weekday, { data: cycle }] = await Promise.all([
-    readPurchaseDay(),
-    supabase.from("purchase_cycles").select("id, cycle_date, started_at, stock_refreshed_at, legacy, finished_at, started_by_name").order("started_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
+  const { data: cycle } = await supabase
+    .from("purchase_cycles")
+    .select("id, cycle_date, started_at, stock_refreshed_at, legacy, finished_at, started_by_name")
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   // compra em andamento: o estoque está travado (congelado) e os outros usuários são avisados
   const locked = Boolean(cycle && !cycle.legacy && !cycle.finished_at);
-  // chegou o dia da compra e ninguém iniciou o pedido ainda: só um lembrete (o botão "Novo pedido de compras" fica destacado)
-  const due = !locked && cycleIsDue((cycle?.cycle_date as string | undefined) ?? null, today, weekday);
-
   const [{ data: materials }, { data: counts }, { data: suppliers }, { data: links }, { data: drafts }, { data: snapshot }] = await Promise.all([
     supabase.from("stock_materials").select("id, name, group_name, unit, min_quantity, position").eq("active", true).order("position"),
     // o último estoque de cada item: a contagem mais recente
@@ -126,10 +123,7 @@ export default async function RelatorioDeComprasPage() {
       suppliers={options}
       initialDrafts={draftMap}
       lock={locked && cycle ? { byName: (cycle.started_by_name as string | null) ?? "Alguém", sinceLabel, stockLabel: stockLabel ?? "" } : null}
-      due={due}
-      purchaseDay={weekday}
-      order={order.items.map((i) => ({ id: i.id, materialId: i.materialId, name: i.name, supplierName: i.supplierName, quantity: i.quantity, unit: i.unit, status: i.status }))}
-      isAdmin={profile.is_admin}
+      order={order.items.map((i) => ({ id: i.id, materialId: i.materialId, name: i.name, supplierId: i.supplierId, supplierName: i.supplierName, quantity: i.quantity, unit: i.unit, status: i.status }))}
       incidents={<PurchaseIncidents key="incidentes" open={incidentViews} resolved={resolvedViews} today={today} />}
     />
   );

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
-import { AlertTriangle, Check, PackageCheck, Pencil, Phone, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivingStats, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
@@ -20,7 +20,7 @@ const qtyLabel = (q: number | null, unit: string | null) => (q === null ? "—" 
 type Filter = "main" | "aguardando" | "late" | "faltou" | "recebido";
 
 const STATUS_STYLE: Record<PurchaseStatus, string> = {
-  aguardando: "border-amber-300 bg-amber-50 text-amber-800",
+  aguardando: "border-neutral-300 bg-neutral-100 text-neutral-600",
   recebido: "border-green-300 bg-green-50 text-green-800",
   faltou: "border-red-300 bg-red-50 text-red-700",
 };
@@ -113,9 +113,17 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
   return (
     <div className="space-y-4">
       {/* monitor: cards pequenos no mesmo estilo da Produtividade (ícone suave, rótulo discreto, número em destaque) */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Recebidos" value={stats.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={stats.receivedRatio === null ? "—" : `${Math.round(stats.receivedRatio * 100)}% do total`} />
         <Kpi label="Aguardando" value={stats.aguardando} tone="orange" icon={<Truck className="h-[18px] w-[18px]" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
+        <Kpi
+          label="Itens em falta"
+          value={stats.faltou}
+          tone="red"
+          icon={<PackageX className="h-[18px] w-[18px]" />}
+          alert={stats.faltou > 0}
+          hint={stats.faltou === 1 ? "item não chegou" : "itens não chegaram"}
+        />
         <Kpi
           label="Atrasos"
           value={stats.late}

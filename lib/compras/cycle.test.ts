@@ -1,31 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleIsDue, incidentKind, lastPurchaseDay, pendingQuantity, resolutionsFor } from "./cycle";
-
-describe("lastPurchaseDay", () => {
-  it("devolve hoje quando hoje é o dia de compra", () => {
-    expect(lastPurchaseDay("2026-12-21", "monday")).toBe("2026-12-21");
-  });
-  it("devolve a segunda mais recente nos outros dias", () => {
-    expect(lastPurchaseDay("2026-12-19", "monday")).toBe("2026-12-14");
-    expect(lastPurchaseDay("2026-12-23", "monday")).toBe("2026-12-21");
-  });
-});
-
-describe("cycleIsDue", () => {
-  it("fica desligado sem dia de compra", () => {
-    expect(cycleIsDue(null, "2026-12-21", null)).toBe(false);
-  });
-  it("pede o início quando ainda não há ciclo ou o último é anterior ao dia de compra", () => {
-    expect(cycleIsDue(null, "2026-12-21", "monday")).toBe(true);
-    expect(cycleIsDue("2026-12-14", "2026-12-21", "monday")).toBe(true);
-    expect(cycleIsDue("2026-12-14", "2026-12-23", "monday")).toBe(true);
-  });
-  it("não pede de novo depois de iniciado, nem antes do próximo dia de compra", () => {
-    expect(cycleIsDue("2026-12-21", "2026-12-21", "monday")).toBe(false);
-    expect(cycleIsDue("2026-12-21", "2026-12-27", "monday")).toBe(false);
-    expect(cycleIsDue("2026-12-19", "2026-12-20", "monday")).toBe(false);
-  });
-});
+import { incidentKind, pendingQuantity, resolutionsFor } from "./cycle";
 
 describe("incidentKind", () => {
   const base = { expectedDate: "2026-12-17", purchaseDate: "2026-12-15", quantity: 10, receivedQuantity: null };

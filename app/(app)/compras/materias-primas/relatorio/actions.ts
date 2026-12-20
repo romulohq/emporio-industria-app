@@ -6,9 +6,8 @@ import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
-import { incidentKind, isWeekday, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
+import { incidentKind, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
 import { daysLate } from "@/lib/compras/purchases";
-import { PURCHASE_DAY_KEY } from "@/lib/compras/purchase-day";
 import { firstName, loadCurrentOrder, loadPurchaseLock } from "@/lib/compras/order";
 import type { PurchaseIncidentResolution } from "@/lib/types/database.types";
 
@@ -162,23 +161,6 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ciclo de compras
-
-/** Só administradores escolhem o dia da compra. */
-export async function setPurchaseDay(day: string | null): Promise<PurchaseResult> {
-  const { profile } = await requireComprasAccess("compras-materias");
-  if (!profile.is_admin) return { error: "Só administradores podem mudar o dia da compra." };
-  const admin = createAdminClient();
-  if (day === null || day === "") {
-    const { error } = await admin.from("app_settings").delete().eq("key", PURCHASE_DAY_KEY);
-    if (error) return { error: "Não foi possível salvar." };
-  } else {
-    if (!isWeekday(day)) return { error: "Dia inválido." };
-    const { error } = await admin.from("app_settings").upsert({ key: PURCHASE_DAY_KEY, value: day, updated_at: new Date().toISOString() });
-    if (error) return { error: "Não foi possível salvar." };
-  }
-  revalidatePath("/compras/materias-primas/relatorio");
-  return {};
-}
 
 /** A última contagem de cada item (a mais recente), em ordem de data decrescente. */
 async function latestCounts(supabase: Awaited<ReturnType<typeof createClient>>) {

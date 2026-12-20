@@ -3,46 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, HelpCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
-import { refreshCycleStock, resolveIncident, setPurchaseDay, startPurchaseCycle, unlockPurchaseCycle } from "@/app/(app)/compras/materias-primas/relatorio/actions";
-import { KIND_LABEL, PURCHASE_DAYS, resolutionLabel, resolutionsFor } from "@/lib/compras/cycle";
+import { refreshCycleStock, resolveIncident, startPurchaseCycle, unlockPurchaseCycle } from "@/app/(app)/compras/materias-primas/relatorio/actions";
+import { KIND_LABEL, resolutionLabel, resolutionsFor } from "@/lib/compras/cycle";
 import { addDaysISO } from "@/lib/dates";
-import type { PurchaseIncidentKind, PurchaseIncidentResolution, Weekday } from "@/lib/types/database.types";
+import type { PurchaseIncidentKind, PurchaseIncidentResolution } from "@/lib/types/database.types";
 
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-
-/** O dia da semana em que a compra é feita; só administradores mudam. */
-export function PurchaseDaySelect({ value }: { value: Weekday | null }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <label className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
-      Dia da compra
-      <select
-        value={value ?? ""}
-        disabled={pending}
-        onChange={(e) => {
-          setError(null);
-          startTransition(async () => {
-            const result = await setPurchaseDay(e.target.value || null);
-            if (result.error) setError(result.error);
-            else router.refresh();
-          });
-        }}
-        className="rounded-md border border-neutral-200 bg-white px-1.5 py-1 text-base text-neutral-700 focus:border-orange-500 focus:outline-none sm:text-xs"
-      >
-        <option value="">Sem dia fixo</option>
-        {PURCHASE_DAYS.map((d) => (
-          <option key={d.value} value={d.value}>
-            {d.label}
-          </option>
-        ))}
-      </select>
-      {error && <span className="text-red-600">{error}</span>}
-    </label>
-  );
-}
 
 /** Texto de ajuda que só aparece quando o mouse passa por cima (ou o foco chega) no ícone. */
 export function HoverHelp({ children, label = "Como funciona" }: { children: React.ReactNode; label?: string }) {
@@ -57,7 +24,7 @@ export function HoverHelp({ children, label = "Como funciona" }: { children: Rea
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-0 top-full z-30 mt-1.5 hidden w-80 max-w-[85vw] rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs leading-relaxed text-white shadow-lg group-focus-within:block group-hover:block"
+        className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 hidden w-80 -translate-x-1/2 max-w-[85vw] rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs leading-relaxed text-white shadow-lg group-focus-within:block group-hover:block"
       >
         {children}
       </span>
@@ -69,7 +36,7 @@ export function HoverHelp({ children, label = "Como funciona" }: { children: Rea
  * "Novo pedido de compras": trava o estoque para começar as cotações. Com a compra em andamento mostra o cadeado fechado
  * (e quem iniciou), com a opção de destravar à mão.
  */
-export function NewPurchaseButton({ lock, due }: { lock: { byName: string; sinceLabel: string } | null; due: boolean }) {
+export function NewPurchaseButton({ lock }: { lock: { byName: string; sinceLabel: string } | null }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -89,32 +56,16 @@ export function NewPurchaseButton({ lock, due }: { lock: { byName: string; since
     });
   }
 
-  function unlock() {
-    if (!window.confirm("Destravar o estoque sem finalizar a compra? Os outros usuários deixam de ver o aviso de compra em andamento.")) return;
-    setError(null);
-    startTransition(async () => {
-      const result = await unlockPurchaseCycle();
-      if (result.error) setError(result.error);
-      else router.refresh();
-    });
-  }
-
   if (lock) {
+    // compra em andamento: o botão fica discreto, só com o cadeado fechado
     return (
-      <>
-        <span
-          title={`Estoque travado por ${lock.byName} desde ${lock.sinceLabel}`}
-          className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-900"
-        >
-          <Lock className="h-4 w-4" aria-hidden />
-          Estoque travado
-          <span className="hidden font-normal text-amber-800/80 sm:inline">· {lock.byName}, {lock.sinceLabel}</span>
-        </span>
-        <button type="button" onClick={unlock} disabled={pending} className="text-xs text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline disabled:opacity-60">
-          {pending ? "Destravando..." : "Destravar"}
-        </button>
-        {error && <span className="text-sm text-red-600">{error}</span>}
-      </>
+      <span
+        title={`Estoque travado por ${lock.byName} desde ${lock.sinceLabel}`}
+        className="inline-flex h-10 cursor-default items-center gap-2 rounded-xl border border-neutral-200/70 bg-transparent px-5 text-sm font-medium text-neutral-400"
+      >
+        <Lock className="h-4 w-4" aria-hidden />
+        Estoque travado
+      </span>
     );
   }
 
@@ -124,14 +75,40 @@ export function NewPurchaseButton({ lock, due }: { lock: { byName: string; since
         type="button"
         onClick={start}
         disabled={pending}
-        className={`inline-flex items-center gap-2 rounded-lg border bg-white px-3.5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 disabled:opacity-60 ${
-          due ? "border-orange-400 ring-2 ring-orange-200" : "border-neutral-300"
-        }`}
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-5 text-sm font-medium text-neutral-800 transition-all hover:bg-neutral-50 hover:shadow-sm disabled:opacity-60"
       >
         <LockOpen className="h-4 w-4 text-neutral-500" aria-hidden />
         {pending ? "Iniciando..." : "Novo pedido de compras"}
       </button>
       {error && <span className="text-sm text-red-600">{error}</span>}
+    </>
+  );
+}
+
+/** "Destravar": libera o estoque sem finalizar a compra (cancelada ou esquecida). Fica discreto, na linha de informações. */
+export function UnlockLink() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!window.confirm("Destravar o estoque sem finalizar a compra? Os outros usuários deixam de ver o aviso de compra em andamento.")) return;
+          setError(null);
+          startTransition(async () => {
+            const result = await unlockPurchaseCycle();
+            if (result.error) setError(result.error);
+            else router.refresh();
+          });
+        }}
+        className="text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline disabled:opacity-60"
+      >
+        {pending ? "Destravando..." : "Destravar"}
+      </button>
+      {error && <span className="text-red-600">{error}</span>}
     </>
   );
 }
@@ -156,7 +133,7 @@ export function RefreshStockButton({ disabled }: { disabled: boolean }) {
           });
         }}
         title={disabled ? "Inicie um novo pedido de compras para travar o estoque; depois dá para atualizá-lo por aqui." : "Puxa de novo a última contagem de estoque."}
-        className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-5 text-sm font-medium text-neutral-800 transition-all hover:bg-neutral-50 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white disabled:hover:shadow-none"
       >
         <RefreshCw className={`h-4 w-4 ${pending ? "animate-spin" : ""}`} />
         Atualizar estoque

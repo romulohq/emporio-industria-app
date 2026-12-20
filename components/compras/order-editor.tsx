@@ -11,6 +11,7 @@ export type OrderItemView = {
   id: string;
   materialId: string | null;
   name: string;
+  supplierId: string | null;
   supplierName: string;
   quantity: number | null;
   unit: string | null;
@@ -38,7 +39,7 @@ export function OrderMenu({ items, materials, suppliers }: { items: OrderItemVie
         aria-label="Mais opções do pedido"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 transition-all hover:bg-neutral-50 hover:shadow-sm"
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
