@@ -129,7 +129,6 @@ export default async function RelatorioDeComprasPage() {
       cycle={cycle ? { stockLabel: stockLabel ?? "", purchaseDay: weekday } : null}
       purchaseDay={weekday}
       isAdmin={profile.is_admin}
-      openIncidents={incidentViews.length}
       incidents={<PurchaseIncidents key="incidentes" open={incidentViews} resolved={resolvedViews} today={today} />}
     />
   );

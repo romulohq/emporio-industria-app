@@ -66,7 +66,6 @@ export function PurchaseReport({
   cycle,
   purchaseDay,
   isAdmin,
-  openIncidents,
   incidents,
 }: {
   rows: ReportRow[];
@@ -76,8 +75,6 @@ export function PurchaseReport({
   cycle: { stockLabel: string; purchaseDay: Weekday | null } | null;
   purchaseDay: Weekday | null;
   isAdmin: boolean;
-  /** incidências do ciclo anterior sem devolutiva: enquanto houver, não dá para finalizar */
-  openIncidents: number;
   incidents: React.ReactNode;
 }) {
   const router = useRouter();
@@ -341,8 +338,7 @@ export function PurchaseReport({
         </div>
         <button
           type="button"
-          disabled={progress.readyToFinalize === 0 || openIncidents > 0}
-          title={openIncidents > 0 ? "Registre a devolutiva das incidências do ciclo anterior para finalizar" : undefined}
+          disabled={progress.readyToFinalize === 0}
           onClick={() => setConfirming(true)}
           className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
         >

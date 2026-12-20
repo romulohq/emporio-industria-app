@@ -8,7 +8,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
 import { cycleIsDue, incidentKind, isWeekday, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
 import { daysLate } from "@/lib/compras/purchases";
-import { loadOpenIncidents } from "@/lib/compras/incidents";
 import { PURCHASE_DAY_KEY, readPurchaseDay } from "@/lib/compras/purchase-day";
 import type { PurchaseIncidentResolution } from "@/lib/types/database.types";
 
@@ -84,13 +83,6 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
 export async function finalizePurchases(): Promise<PurchaseResult> {
   const { userId } = await requireComprasAccess("compras-materias");
   const supabase = await createClient();
-
-  // as incidências do ciclo anterior precisam de devolutiva antes de finalizar
-  const { data: cycle } = await supabase.from("purchase_cycles").select("started_at, legacy").order("started_at", { ascending: false }).limit(1).maybeSingle();
-  if (cycle && !cycle.legacy) {
-    const open = await loadOpenIncidents(supabase, cycle.started_at as string, fortalezaDateISO());
-    if (open.length > 0) return { error: `Registre a devolutiva das ${open.length} incidência(s) do ciclo anterior antes de finalizar as compras.` };
-  }
 
   const { data: drafts, error } = await supabase
     .from("purchase_draft_items")

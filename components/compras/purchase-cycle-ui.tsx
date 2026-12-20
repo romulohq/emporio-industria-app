@@ -257,7 +257,7 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
         ) : (
           <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">todas resolvidas</span>
         )}
-        {open.length > 0 && <span className="text-xs text-neutral-500">Escolha o que foi feito de cada uma para liberar o “Finalizar compras”.</span>}
+        {open.length > 0 && <span className="text-xs text-neutral-500">Registrar a devolutiva é opcional: ela deixa guardado o que foi feito e alimenta o desempenho dos fornecedores.</span>}
         {resolved.length > 0 && (
           <button type="button" onClick={() => setShowResolved((v) => !v)} className="ml-auto inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800">
             {resolved.length} {resolved.length === 1 ? "resolvida" : "resolvidas"}
