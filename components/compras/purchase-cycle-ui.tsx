@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Play, RefreshCw } from "lucide-react";
-import { refreshCycleStock, resolveIncident, setPurchaseDay, startPurchaseCycle } from "@/app/(app)/compras/materias-primas/relatorio/actions";
-import { KIND_LABEL, PURCHASE_DAYS, resolutionLabel, resolutionsFor, purchaseDayLabel } from "@/lib/compras/cycle";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, HelpCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
+import { refreshCycleStock, resolveIncident, setPurchaseDay, startPurchaseCycle, unlockPurchaseCycle } from "@/app/(app)/compras/materias-primas/relatorio/actions";
+import { KIND_LABEL, PURCHASE_DAYS, resolutionLabel, resolutionsFor } from "@/lib/compras/cycle";
 import { addDaysISO } from "@/lib/dates";
 import type { PurchaseIncidentKind, PurchaseIncidentResolution, Weekday } from "@/lib/types/database.types";
 
@@ -44,25 +44,43 @@ export function PurchaseDaySelect({ value }: { value: Weekday | null }) {
   );
 }
 
-/** Tela que aparece quando chegou o dia da compra e o ciclo novo ainda não foi iniciado: o relatório fica fechado até apertar o botão. */
-export function StartPurchaseCard({
-  purchaseDay,
-  dueDate,
-  lastCountDate,
-  incidentsCount,
-  isAdmin,
-}: {
-  purchaseDay: Weekday;
-  dueDate: string;
-  lastCountDate: string | null;
-  incidentsCount: number;
-  isAdmin: boolean;
-}) {
+/** Texto de ajuda que só aparece quando o mouse passa por cima (ou o foco chega) no ícone. */
+export function HoverHelp({ children, label = "Como funciona" }: { children: React.ReactNode; label?: string }) {
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-label={label}
+        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:bg-neutral-100 focus-visible:text-neutral-700"
+      >
+        <HelpCircle className="h-4 w-4" />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-0 top-full z-30 mt-1.5 hidden w-80 max-w-[85vw] rounded-lg bg-neutral-900 px-3 py-2 text-left text-xs leading-relaxed text-white shadow-lg group-focus-within:block group-hover:block"
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * "Novo pedido de compras": trava o estoque para começar as cotações. Com a compra em andamento mostra o cadeado fechado
+ * (e quem iniciou), com a opção de destravar à mão.
+ */
+export function NewPurchaseButton({ lock, due }: { lock: { byName: string; sinceLabel: string } | null; due: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function start() {
+    if (
+      !window.confirm(
+        "Iniciar um novo pedido de compras?\n\n• O estoque fica travado na última contagem de cada item (as contagens feitas depois só entram se você apertar “Atualizar estoque”).\n• Os outros usuários são avisados de que você está em processo de compras.\n• O relatório recomeça: quantidades e pedidos feitos são zerados (fornecedores, prazos e itens ocultos continuam).\n• O que ficou atrasado, faltou ou chegou a menos aparece como incidência."
+      )
+    )
+      return;
     setError(null);
     startTransition(async () => {
       const result = await startPurchaseCycle();
@@ -71,80 +89,55 @@ export function StartPurchaseCard({
     });
   }
 
-  return (
-    <div className="mx-auto max-w-xl rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-sm">
-      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-        <Play className="h-5 w-5" />
-      </span>
-      <h2 className="mt-3 text-lg font-bold text-neutral-900">Compra de {purchaseDayLabel(purchaseDay).toLowerCase()} ({dayLabel(dueDate)})</h2>
-      <p className="mt-1.5 text-sm text-neutral-500">
-        Ao iniciar, o relatório puxa o último estoque contado{lastCountDate ? ` (contagem de ${dayLabel(lastCountDate)})` : ""} e começa uma lista nova. Os fornecedores de cada item continuam
-        relacionados.
-      </p>
-      {incidentsCount > 0 && (
-        <p className="mx-auto mt-3 inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-sm text-orange-800">
-          <AlertTriangle className="h-4 w-4" />
-          {incidentsCount} {incidentsCount === 1 ? "incidência do ciclo anterior espera" : "incidências do ciclo anterior esperam"} uma devolutiva
-        </p>
-      )}
-      <div className="mt-5">
-        <button
-          type="button"
-          onClick={start}
-          disabled={pending}
-          className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:opacity-60"
-        >
-          <Play className="h-4 w-4" />
-          {pending ? "Iniciando..." : "Iniciar compras"}
-        </button>
-      </div>
-      {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {isAdmin && (
-        <div className="mt-5 border-t border-neutral-100 pt-3">
-          <PurchaseDaySelect value={purchaseDay} />
-        </div>
-      )}
-    </div>
-  );
-}
+  function unlock() {
+    if (!window.confirm("Destravar o estoque sem finalizar a compra? Os outros usuários deixam de ver o aviso de compra em andamento.")) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await unlockPurchaseCycle();
+      if (result.error) setError(result.error);
+      else router.refresh();
+    });
+  }
 
-/** "Iniciar nova compra": abre um ciclo novo a qualquer dia (compra adiantada ou remarcada), depois de confirmar. */
-export function StartNewCycleButton() {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  if (lock) {
+    return (
+      <>
+        <span
+          title={`Estoque travado por ${lock.byName} desde ${lock.sinceLabel}`}
+          className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-900"
+        >
+          <Lock className="h-4 w-4" aria-hidden />
+          Estoque travado
+          <span className="hidden font-normal text-amber-800/80 sm:inline">· {lock.byName}, {lock.sinceLabel}</span>
+        </span>
+        <button type="button" onClick={unlock} disabled={pending} className="text-xs text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline disabled:opacity-60">
+          {pending ? "Destravando..." : "Destravar"}
+        </button>
+        {error && <span className="text-sm text-red-600">{error}</span>}
+      </>
+    );
+  }
+
   return (
     <>
       <button
         type="button"
+        onClick={start}
         disabled={pending}
-        onClick={() => {
-          if (
-            !window.confirm(
-              "Iniciar uma nova compra agora?\n\n• O relatório recomeça: quantidades, pedidos feitos e marcações são zerados (fornecedores, prazos e itens ocultos continuam).\n• O estoque é trocado pela última contagem.\n• O que ficou atrasado, faltou ou chegou a menos vira incidência para você dar a devolutiva."
-            )
-          )
-            return;
-          setError(null);
-          startTransition(async () => {
-            const result = await startPurchaseCycle(true);
-            if (result.error) setError(result.error);
-            else router.refresh();
-          });
-        }}
-        title="Começa uma compra nova agora, mesmo fora do dia de compra."
-        className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-sm font-medium text-orange-800 hover:bg-orange-100 disabled:opacity-60"
+        className={`inline-flex items-center gap-2 rounded-lg border bg-white px-3.5 py-2 text-sm font-semibold text-neutral-800 transition-colors hover:bg-neutral-50 disabled:opacity-60 ${
+          due ? "border-orange-400 ring-2 ring-orange-200" : "border-neutral-300"
+        }`}
       >
-        <Play className="h-4 w-4" />
-        {pending ? "Iniciando..." : "Iniciar nova compra"}
+        <LockOpen className="h-4 w-4 text-neutral-500" aria-hidden />
+        {pending ? "Iniciando..." : "Novo pedido de compras"}
       </button>
       {error && <span className="text-sm text-red-600">{error}</span>}
     </>
   );
 }
 
-/** "Atualizar estoque": troca o estoque congelado do ciclo pela última contagem de cada item. */
-export function RefreshStockButton() {
+/** "Atualizar estoque": troca o estoque travado pela última contagem de cada item (vale também com a compra em andamento). */
+export function RefreshStockButton({ disabled }: { disabled: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -152,9 +145,9 @@ export function RefreshStockButton() {
     <>
       <button
         type="button"
-        disabled={pending}
+        disabled={pending || disabled}
         onClick={() => {
-          if (!window.confirm("Atualizar o estoque com a última contagem de cada item? Os números do estoque neste relatório serão trocados.")) return;
+          if (!window.confirm("Atualizar o estoque com a última contagem de cada item, inclusive as feitas depois que a compra começou? Os números do estoque neste relatório serão trocados (o que você já digitou de quantidade continua).")) return;
           setError(null);
           startTransition(async () => {
             const result = await refreshCycleStock();
@@ -162,8 +155,8 @@ export function RefreshStockButton() {
             else router.refresh();
           });
         }}
-        title="Puxa de novo a última contagem de estoque. O estoque deste relatório fica congelado até você apertar aqui."
-        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-60"
+        title={disabled ? "Inicie um novo pedido de compras para travar o estoque; depois dá para atualizá-lo por aqui." : "Puxa de novo a última contagem de estoque."}
+        className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <RefreshCw className={`h-4 w-4 ${pending ? "animate-spin" : ""}`} />
         Atualizar estoque

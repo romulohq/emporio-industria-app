@@ -440,6 +440,9 @@ export type PurchaseCycle = {
   started_by: string | null;
   stock_refreshed_at: string;
   legacy: boolean;
+  /** quando a compra terminou (finalizada ou destravada); vazio: em andamento, com o estoque travado */
+  finished_at: string | null;
+  started_by_name: string | null;
 };
 
 export type PurchaseCycleStock = { cycle_id: string; material_id: string; quantity: number; count_date: string };

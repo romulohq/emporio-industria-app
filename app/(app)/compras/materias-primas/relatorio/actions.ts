@@ -6,9 +6,10 @@ import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
-import { cycleIsDue, incidentKind, isWeekday, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
+import { incidentKind, isWeekday, pendingQuantity, resolutionsFor } from "@/lib/compras/cycle";
 import { daysLate } from "@/lib/compras/purchases";
-import { PURCHASE_DAY_KEY, readPurchaseDay } from "@/lib/compras/purchase-day";
+import { PURCHASE_DAY_KEY } from "@/lib/compras/purchase-day";
+import { firstName, loadCurrentOrder, loadPurchaseLock } from "@/lib/compras/order";
 import type { PurchaseIncidentResolution } from "@/lib/types/database.types";
 
 export type PurchaseResult = { error?: string; saved?: number; items?: number; suppliers?: number };
@@ -150,6 +151,10 @@ export async function finalizePurchases(): Promise<PurchaseResult> {
     .update({ ordered: false, ordered_at: null, quantity: null, expected_date: null, flagged: false, updated_at: new Date().toISOString() })
     .in("material_id", materialIds);
 
+  // a compra terminou: o estoque é destravado
+  await supabase.from("purchase_cycles").update({ finished_at: new Date().toISOString() }).is("finished_at", null).eq("legacy", false);
+
+  revalidatePath("/compras/materias-primas");
   revalidatePath("/compras/materias-primas/relatorio");
   revalidatePath("/compras/materias-primas/recebimento");
   return { items: rows.length, suppliers: supplierIds.length };
@@ -199,30 +204,30 @@ async function writeStockSnapshot(supabase: Awaited<ReturnType<typeof createClie
 }
 
 /**
- * "Iniciar compras": abre o ciclo novo, congela o último estoque contado e zera a lista de trabalho (os fornecedores ficam).
- * Sem `manual`, só vale quando chegou o dia da compra; com `manual` (botão "Iniciar nova compra") vale a qualquer dia.
+ * "Novo pedido de compras": trava o estoque (congela a última contagem de cada item), zera a lista de trabalho (os
+ * fornecedores, prazos e itens ocultos continuam) e avisa os outros usuários de que há uma compra em andamento.
  */
-export async function startPurchaseCycle(manual = false): Promise<PurchaseResult> {
-  const { userId } = await requireComprasAccess("compras-materias");
+export async function startPurchaseCycle(): Promise<PurchaseResult> {
+  const { userId, profile } = await requireComprasAccess("compras-materias");
   const supabase = await createClient();
-  const today = fortalezaDateISO();
 
-  const [weekday, { data: latest }] = await Promise.all([
-    readPurchaseDay(),
-    supabase.from("purchase_cycles").select("cycle_date, started_at").order("started_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
-  // clique duplo: um ciclo iniciado há instantes não é iniciado de novo
-  if (latest && Date.now() - Date.parse(latest.started_at as string) < 30_000) return { error: "A compra acabou de ser iniciada." };
-  if (manual !== true && !cycleIsDue(((latest?.cycle_date as string | undefined) ?? null), today, weekday)) return { error: "A compra desta semana já foi iniciada." };
+  const lock = await loadPurchaseLock(supabase);
+  if (lock) return { error: `${lock.byName} já está em processo de compras.` };
 
   // pedido feito e ainda não finalizado não pode ser jogado fora
   const { data: ordered } = await supabase.from("purchase_draft_items").select("material_id").eq("ordered", true).eq("hidden", false).not("supplier_id", "is", null);
   if (ordered && ordered.length > 0) {
-    return { error: `Há ${ordered.length} item(ns) com pedido feito que ainda não foram finalizados. Finalize as compras antes de iniciar a nova.` };
+    return { error: `Há ${ordered.length} item(ns) com pedido feito que ainda não foram finalizados. Finalize as compras antes de iniciar um novo pedido.` };
   }
 
-  const { data: cycle, error } = await supabase.from("purchase_cycles").insert({ cycle_date: today, started_by: userId }).select("id").single();
-  if (error || !cycle) return { error: "Não foi possível iniciar as compras." };
+  const { data: cycle, error } = await supabase
+    .from("purchase_cycles")
+    .insert({ cycle_date: fortalezaDateISO(), started_by: userId, started_by_name: firstName(profile.full_name, profile.email) })
+    .select("id")
+    .single();
+  // o índice único de "compra em andamento" barra duas iniciadas ao mesmo tempo
+  if (error?.code === "23505") return { error: "Já há uma compra em andamento." };
+  if (error || !cycle) return { error: "Não foi possível iniciar o pedido de compras." };
   if (!(await writeStockSnapshot(supabase, cycle.id as string))) {
     await supabase.from("purchase_cycles").delete().eq("id", cycle.id as string);
     return { error: "Não foi possível guardar o estoque. Tente de novo." };
@@ -234,20 +239,109 @@ export async function startPurchaseCycle(manual = false): Promise<PurchaseResult
     .update({ ordered: false, ordered_at: null, quantity: null, expected_date: null, flagged: false, updated_at: new Date().toISOString() })
     .not("material_id", "is", null);
 
+  revalidatePath("/compras/materias-primas");
   revalidatePath("/compras/materias-primas/relatorio");
   return {};
 }
 
-/** "Atualizar estoque": troca o estoque congelado pela última contagem de cada item. */
+/** Destrava o estoque sem finalizar (compra cancelada ou esquecida). */
+export async function unlockPurchaseCycle(): Promise<PurchaseResult> {
+  await requireComprasAccess("compras-materias");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("purchase_cycles").update({ finished_at: new Date().toISOString() }).is("finished_at", null).eq("legacy", false).select("id");
+  if (error || !data) return { error: "Não foi possível destravar o estoque." };
+  revalidatePath("/compras/materias-primas");
+  revalidatePath("/compras/materias-primas/relatorio");
+  return {};
+}
+
+/** "Atualizar estoque": troca o estoque travado pela última contagem de cada item (inclusive as feitas depois que a compra começou). */
 export async function refreshCycleStock(): Promise<PurchaseResult> {
   await requireComprasAccess("compras-materias");
   const supabase = await createClient();
-  const { data: cycle } = await supabase.from("purchase_cycles").select("id").order("started_at", { ascending: false }).limit(1).maybeSingle();
-  if (!cycle) return { error: "Não há compra em andamento." };
+  const { data: cycle } = await supabase.from("purchase_cycles").select("id").is("finished_at", null).eq("legacy", false).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (!cycle) return { error: "Não há compra em andamento: inicie um novo pedido de compras." };
   if (!(await writeStockSnapshot(supabase, cycle.id as string))) return { error: "Não foi possível atualizar o estoque." };
   await supabase.from("purchase_cycles").update({ stock_refreshed_at: new Date().toISOString() }).eq("id", cycle.id as string);
   revalidatePath("/compras/materias-primas/relatorio");
   return {};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Editar pedido (depois de finalizar)
+
+const updateItemSchema = z.object({ item_id: z.string().uuid(), quantity: z.number().min(0).max(100_000_000).nullable() });
+
+/** Muda a quantidade de um item do pedido já finalizado. */
+export async function updateOrderItem(input: unknown): Promise<PurchaseResult> {
+  await requireComprasAccess("compras-materias");
+  const parsed = updateItemSchema.safeParse(input);
+  if (!parsed.success) return { error: "Dados inválidos." };
+  const supabase = await createClient();
+  const order = await loadCurrentOrder(supabase);
+  if (!order.items.some((i) => i.id === parsed.data.item_id)) return { error: "Este item não faz parte do pedido atual." };
+  const { data, error } = await supabase
+    .from("purchase_items")
+    .update({ quantity: parsed.data.quantity, updated_at: new Date().toISOString() })
+    .eq("id", parsed.data.item_id)
+    .select("id");
+  if (error || !data || data.length === 0) return { error: "Não foi possível salvar. Verifique se você tem acesso ao menu Compras." };
+  revalidatePath("/compras/materias-primas/relatorio");
+  revalidatePath("/compras/materias-primas/recebimento");
+  return { saved: 1 };
+}
+
+const addItemSchema = z.object({
+  material_id: z.string().uuid(),
+  supplier_id: z.string().uuid(),
+  quantity: z.number().min(0).max(100_000_000).nullable(),
+});
+
+/** Inclui no pedido já finalizado um produto que não estava nele. */
+export async function addOrderItem(input: unknown): Promise<PurchaseResult> {
+  const { userId } = await requireComprasAccess("compras-materias");
+  const parsed = addItemSchema.safeParse(input);
+  if (!parsed.success) return { error: "Escolha o produto e o fornecedor." };
+  const { material_id, supplier_id, quantity } = parsed.data;
+  const supabase = await createClient();
+
+  const order = await loadCurrentOrder(supabase);
+  if (order.items.some((i) => i.materialId === material_id)) return { error: "Esse produto já está no pedido: ajuste a quantidade dele na lista." };
+  // o mesmo item aguardando de uma compra anterior também não entra de novo (evita repetido no Recebimento)
+  const { data: waiting } = await supabase.from("purchase_items").select("id").eq("status", "aguardando").eq("material_id", material_id).limit(1);
+  if (waiting && waiting.length > 0) return { error: "Esse produto já está aguardando no Recebimento em tempo real." };
+
+  const [{ data: material }, { data: supplier }] = await Promise.all([
+    supabase.from("stock_materials").select("name, unit").eq("id", material_id).maybeSingle(),
+    supabase.from("suppliers").select("name, default_lead_days").eq("id", supplier_id).maybeSingle(),
+  ]);
+  if (!material || !supplier) return { error: "Produto ou fornecedor não encontrado." };
+
+  const today = fortalezaDateISO();
+  let batchId = order.latestBatchId;
+  if (!batchId) {
+    const { data: batch, error: batchError } = await supabase.from("purchase_batches").insert({ purchase_date: today, finalized_by: userId }).select("id").single();
+    if (batchError || !batch) return { error: "Não foi possível criar a compra." };
+    batchId = batch.id as string;
+  }
+  const { data: last } = await supabase.from("purchase_items").select("position").eq("batch_id", batchId).order("position", { ascending: false }).limit(1).maybeSingle();
+
+  const { error } = await supabase.from("purchase_items").insert({
+    batch_id: batchId,
+    material_id,
+    name: String(material.name).replace(/^MP\s+/i, ""),
+    supplier_id,
+    supplier_name: supplier.name as string,
+    quantity,
+    unit: material.unit as string,
+    position: Number(last?.position ?? -1) + 1,
+    // igual ao pedido: o dia do pedido conta como dia 1
+    expected_date: addDaysISO(today, Number(supplier.default_lead_days ?? 3) - 1),
+  });
+  if (error) return { error: "Não foi possível incluir o produto no pedido." };
+  revalidatePath("/compras/materias-primas/relatorio");
+  revalidatePath("/compras/materias-primas/recebimento");
+  return { saved: 1 };
 }
 
 const resolveSchema = z.object({

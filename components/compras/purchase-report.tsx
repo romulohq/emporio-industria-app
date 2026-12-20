@@ -6,7 +6,8 @@ import { CalendarClock, ChevronDown, ChevronRight, Check, ListChecks, Copy, EyeO
 import { finalizePurchases, saveDraftItems } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
-import { PurchaseDaySelect, RefreshStockButton, StartNewCycleButton } from "@/components/compras/purchase-cycle-ui";
+import { HoverHelp, NewPurchaseButton, PurchaseDaySelect, RefreshStockButton } from "@/components/compras/purchase-cycle-ui";
+import { OrderMenu, type OrderItemView } from "@/components/compras/order-editor";
 import type { Weekday } from "@/lib/types/database.types";
 import { groupOrderForPrint, inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
 
@@ -63,18 +64,24 @@ export function PurchaseReport({
   rows,
   suppliers,
   initialDrafts,
-  cycle,
+  lock,
+  due,
   purchaseDay,
   isAdmin,
+  order,
   incidents,
 }: {
   rows: ReportRow[];
   suppliers: SupplierOption[];
   initialDrafts: Record<string, DraftRow>;
-  /** ciclo de compras em andamento (null: ainda não há ciclo; o estoque acompanha a contagem) */
-  cycle: { stockLabel: string; purchaseDay: Weekday | null } | null;
+  /** compra em andamento: o estoque está travado (null: o estoque acompanha a contagem) */
+  lock: { byName: string; sinceLabel: string; stockLabel: string } | null;
+  /** chegou o dia da compra e ninguém iniciou o pedido */
+  due: boolean;
   purchaseDay: Weekday | null;
   isAdmin: boolean;
+  /** itens do pedido já finalizado (editáveis nos três pontinhos) */
+  order: OrderItemView[];
   incidents: React.ReactNode;
 }) {
   const router = useRouter();
@@ -330,32 +337,43 @@ export function PurchaseReport({
 
   return (
     <div className="space-y-3">
-      {/* 1) finalizar: a ação principal, sozinha no topo */}
+      {/* 1) o processo de compra: novo pedido (trava o estoque), atualizar estoque e finalizar */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
-          {cycle && <span>Estoque congelado em {cycle.stockLabel}</span>}
-          {isAdmin && <PurchaseDaySelect value={purchaseDay} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <NewPurchaseButton lock={lock ? { byName: lock.byName, sinceLabel: lock.sinceLabel } : null} due={due} />
+          <RefreshStockButton disabled={!lock} />
         </div>
-        <button
-          type="button"
-          disabled={progress.readyToFinalize === 0}
-          onClick={() => setConfirming(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          Finalizar compras{progress.readyToFinalize > 0 ? ` (${progress.readyToFinalize})` : ""}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <HoverHelp label="Como finalizar">
+            {progress.inOrder === 0
+              ? "Para começar: relacione os itens a comprar com um fornecedor."
+              : "Para finalizar: clique na sacola de cada item (ou em “Marcar itens com fornecedor como pedido feito”, na setinha de Ações) quando o pedido ao fornecedor for feito. Só os itens com pedido feito seguem para o Recebimento."}
+          </HoverHelp>
+          <button
+            type="button"
+            disabled={progress.readyToFinalize === 0}
+            onClick={() => setConfirming(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            Finalizar compras{progress.readyToFinalize > 0 ? ` (${progress.readyToFinalize})` : ""}
+          </button>
+          {order.length > 0 && (
+            <OrderMenu
+              items={order}
+              materials={rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, supplierIds: r.supplierIds }))}
+              suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+            />
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+        {lock && <span>Estoque travado em {lock.stockLabel}</span>}
+        {due && !lock && <span className="font-medium text-orange-700">Hoje é dia de compra: clique em “Novo pedido de compras”.</span>}
+        {isAdmin && <PurchaseDaySelect value={purchaseDay} />}
       </div>
 
       {incidents}
-
-      {progress.readyToFinalize === 0 && (
-        <p className="rounded-md bg-orange-50 px-3 py-2 text-sm text-orange-800">
-          {progress.inOrder === 0
-            ? "Para começar: relacione os itens a comprar com um fornecedor."
-            : "Para finalizar: clique na sacola de cada item (ou em “Marcar itens com fornecedor como pedido feito”, na setinha de Ações) quando o pedido ao fornecedor for feito. Só os itens com pedido feito seguem para o Recebimento."}
-        </p>
-      )}
 
       {/* 2) ferramentas: pesquisar, classificar, agrupar por fornecedor e imprimir */}
       <div className="flex flex-wrap items-center gap-2">
@@ -401,8 +419,6 @@ export function PurchaseReport({
           <Printer className="h-4 w-4" />
           Imprimir
         </button>
-        {cycle && <RefreshStockButton />}
-        <StartNewCycleButton />
         <span className="md:hidden">
           <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} label="Ações em massa" />
         </span>

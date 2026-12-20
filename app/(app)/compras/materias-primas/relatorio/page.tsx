@@ -2,10 +2,11 @@ import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { displayName } from "@/lib/compras/stock-materials";
 import { fortalezaDateISO } from "@/lib/dates";
-import { cycleIsDue, lastPurchaseDay } from "@/lib/compras/cycle";
+import { cycleIsDue } from "@/lib/compras/cycle";
 import { loadOpenIncidents } from "@/lib/compras/incidents";
 import { readPurchaseDay } from "@/lib/compras/purchase-day";
-import { PurchaseIncidents, StartPurchaseCard, type IncidentView, type ResolvedIncidentView } from "@/components/compras/purchase-cycle-ui";
+import { loadCurrentOrder } from "@/lib/compras/order";
+import { PurchaseIncidents, type IncidentView, type ResolvedIncidentView } from "@/components/compras/purchase-cycle-ui";
 import { PurchaseReport, type DraftRow, type ReportRow, type SupplierOption } from "@/components/compras/purchase-report";
 
 export default async function RelatorioDeComprasPage() {
@@ -15,9 +16,12 @@ export default async function RelatorioDeComprasPage() {
 
   const [weekday, { data: cycle }] = await Promise.all([
     readPurchaseDay(),
-    supabase.from("purchase_cycles").select("id, cycle_date, started_at, stock_refreshed_at, legacy").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("purchase_cycles").select("id, cycle_date, started_at, stock_refreshed_at, legacy, finished_at, started_by_name").order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const due = cycleIsDue((cycle?.cycle_date as string | undefined) ?? null, today, weekday);
+  // compra em andamento: o estoque está travado (congelado) e os outros usuários são avisados
+  const locked = Boolean(cycle && !cycle.legacy && !cycle.finished_at);
+  // chegou o dia da compra e ninguém iniciou o pedido ainda: só um lembrete (o botão "Novo pedido de compras" fica destacado)
+  const due = !locked && cycleIsDue((cycle?.cycle_date as string | undefined) ?? null, today, weekday);
 
   const [{ data: materials }, { data: counts }, { data: suppliers }, { data: links }, { data: drafts }, { data: snapshot }] = await Promise.all([
     supabase.from("stock_materials").select("id, name, group_name, unit, min_quantity, position").eq("active", true).order("position"),
@@ -27,27 +31,18 @@ export default async function RelatorioDeComprasPage() {
     supabase.from("stock_material_suppliers").select("material_id, supplier_id"),
     supabase.from("purchase_draft_items").select("*"),
     // o estoque congelado do ciclo em andamento
-    cycle ? supabase.from("purchase_cycle_stock").select("material_id, quantity, count_date").eq("cycle_id", cycle.id as string) : Promise.resolve({ data: [] }),
+    cycle && locked ? supabase.from("purchase_cycle_stock").select("material_id, quantity, count_date").eq("cycle_id", cycle.id as string) : Promise.resolve({ data: [] }),
   ]);
 
-  // o último estoque de cada item: o congelado no início do ciclo (ou a contagem mais recente quando ainda não há ciclo)
+  // o último estoque de cada item: o travado no início da compra em andamento (ou a contagem mais recente quando não há compra em andamento)
   const last = new Map<string, { quantity: number; date: string }>();
-  if (cycle) {
+  if (locked) {
     for (const c of snapshot ?? []) last.set(c.material_id as string, { quantity: Number(c.quantity), date: c.count_date as string });
   } else {
     for (const c of counts ?? []) {
       const id = c.material_id as string;
       if (!last.has(id)) last.set(id, { quantity: Number(c.quantity), date: c.count_date as string });
     }
-  }
-
-  // chegou o dia da compra e o ciclo novo ainda não começou: o relatório fica fechado até apertar "Iniciar compras"
-  if (due && weekday) {
-    const latestCount = (counts ?? []).reduce<string | null>((max, c) => (max === null || (c.count_date as string) > max ? (c.count_date as string) : max), null);
-    const pendingIncidents = await loadOpenIncidents(supabase, new Date().toISOString(), today);
-    return (
-      <StartPurchaseCard purchaseDay={weekday} dueDate={lastPurchaseDay(today, weekday)} lastCountDate={latestCount} incidentsCount={pendingIncidents.length} isAdmin={profile.is_admin} />
-    );
   }
 
   // incidências do ciclo anterior (o ciclo que já estava em andamento antes deste recurso não tem)
@@ -76,9 +71,13 @@ export default async function RelatorioDeComprasPage() {
     newExpectedDate: (r.new_expected_date as string | null) ?? null,
     note: (r.note as string | null) ?? null,
   }));
-  const stockLabel = cycle
+  const stockLabel = cycle && locked
     ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(cycle.stock_refreshed_at as string))
     : null;
+  const sinceLabel = cycle
+    ? new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(cycle.started_at as string))
+    : "";
+  const order = await loadCurrentOrder(supabase);
   const supplierIdsOf = new Map<string, string[]>();
   for (const l of links ?? []) {
     const id = l.material_id as string;
@@ -122,12 +121,14 @@ export default async function RelatorioDeComprasPage() {
   return (
     <PurchaseReport
       // a tela recomeça do que veio do servidor quando o estoque é atualizado ou uma devolutiva é registrada
-      key={`${cycle?.id ?? "sem"}-${cycle?.stock_refreshed_at ?? ""}-${resolvedViews.length}`}
+      key={`${cycle?.id ?? "sem"}-${locked ? "t" : "l"}-${cycle?.stock_refreshed_at ?? ""}-${resolvedViews.length}-${order.items.length}`}
       rows={rows}
       suppliers={options}
       initialDrafts={draftMap}
-      cycle={cycle ? { stockLabel: stockLabel ?? "", purchaseDay: weekday } : null}
+      lock={locked && cycle ? { byName: (cycle.started_by_name as string | null) ?? "Alguém", sinceLabel, stockLabel: stockLabel ?? "" } : null}
+      due={due}
       purchaseDay={weekday}
+      order={order.items.map((i) => ({ id: i.id, materialId: i.materialId, name: i.name, supplierName: i.supplierName, quantity: i.quantity, unit: i.unit, status: i.status }))}
       isAdmin={profile.is_admin}
       incidents={<PurchaseIncidents key="incidentes" open={incidentViews} resolved={resolvedViews} today={today} />}
     />

@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fortalezaDateISO, formatBrDate } from "@/lib/dates";
+import { loadPurchaseLock } from "@/lib/compras/order";
+import { PurchaseLockBanner } from "@/components/compras/purchase-lock-banner";
 import { MaterialsPublicForm } from "@/components/public/materials-count-form";
 import { displayName } from "@/lib/compras/stock-materials";
 import { submitMaterialsCount } from "./actions";
@@ -23,7 +25,8 @@ export default async function ContarMateriasPage({ params }: { params: Promise<{
   }
 
   const today = fortalezaDateISO();
-  const [{ data: materials }, { data: counts }] = await Promise.all([
+  const [lock, { data: materials }, { data: counts }] = await Promise.all([
+    loadPurchaseLock(admin),
     admin.from("stock_materials").select("id, name, group_name, unit, position").eq("active", true).order("position"),
     admin.from("stock_material_counts").select("material_id, quantity").eq("count_date", today),
   ]);
@@ -35,6 +38,7 @@ export default async function ContarMateriasPage({ params }: { params: Promise<{
       <p className="mb-4 mt-1 text-sm text-neutral-500">
         {formatBrDate(today)} — informe a quantidade que há em estoque de cada item. Deixe em branco o que não contou.
       </p>
+      {lock && <PurchaseLockBanner byName={lock.byName} className="mb-4" />}
       <MaterialsPublicForm
         materials={(materials ?? []).map((m) => ({
           id: m.id as string,

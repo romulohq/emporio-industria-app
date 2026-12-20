@@ -205,27 +205,27 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
             const lateCount = g.items.filter((i) => isLate(i, today)).length;
             return (
               <section key={g.supplierId ?? g.supplierName} className="border-b border-neutral-200 last:border-b-0">
-                <header className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2.5 ${lateCount > 0 ? "border-red-200 bg-red-50" : "border-neutral-200 bg-neutral-100"}`}>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-bold uppercase tracking-wide text-neutral-800">{g.supplierName}</h3>
+                <header className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b px-3 py-1 ${lateCount > 0 ? "border-red-200 bg-red-50" : "border-neutral-200 bg-neutral-100"}`}>
+                  <div className="flex min-w-0 flex-1 items-baseline gap-x-3">
+                    <h3 className="truncate text-[13px] font-bold uppercase tracking-wide text-neutral-800">{g.supplierName}</h3>
                     {info && (info.contact || info.phone) && (
-                      <p className="flex items-center gap-1 text-xs text-neutral-500">
+                      <p className="flex shrink-0 items-center gap-1 text-[11px] text-neutral-500 max-sm:hidden">
                         <Phone className="h-3 w-3" />
                         {[info.contact, info.phone].filter(Boolean).join(" · ")}
                       </p>
                     )}
                   </div>
-                  {lateCount > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{lateCount} em atraso</span>}
-                  <span className="text-xs tabular-nums text-neutral-500">
+                  {lateCount > 0 && <span className="rounded-full bg-red-100 px-2 py-px text-[11px] font-semibold text-red-700">{lateCount} em atraso</span>}
+                  <span className="text-[11px] tabular-nums text-neutral-500">
                     {prog.done}/{prog.total}
                   </span>
                   {pendingIds.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setStatus(pendingIds, "recebido")}
-                      className="inline-flex items-center gap-1 rounded-md border border-green-300 bg-green-50 px-2 py-1 text-xs font-medium text-green-800 hover:bg-green-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-green-300 bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-800 hover:bg-green-100"
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      <Check className="h-3 w-3" />
                       Receber tudo
                     </button>
                   )}
@@ -236,11 +236,13 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                     return (
                       <li
                         key={i.id}
-                        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-3 py-2 last:border-b-0 md:grid md:grid-cols-[minmax(0,1.2fr)_7rem_minmax(0,1.4fr)_auto_auto] ${late > 0 ? "bg-red-50/40" : ""}`}
+                        className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-100 px-3 py-[3px] last:border-b-0 hover:bg-neutral-50/70 md:grid md:grid-cols-[minmax(0,1.5fr)_5.5rem_minmax(0,1.5fr)_auto_auto] ${late > 0 ? "bg-red-50/40 hover:bg-red-50/60" : ""}`}
                       >
-                        <div className="min-w-0 flex-1 md:flex-none">
-                          <p className="truncate text-sm font-medium text-neutral-900">{i.name}</p>
-                          <p className="flex flex-wrap items-center gap-x-2 text-xs text-neutral-500">
+                        <div className="flex min-w-0 flex-1 items-baseline gap-x-2 md:flex-none">
+                          <p className="truncate text-[13px] font-medium leading-5 text-neutral-900" title={i.name}>
+                            {i.name}
+                          </p>
+                          <p className="flex shrink-0 items-center gap-x-2 text-[11px] leading-5 text-neutral-500">
                             {i.status === "recebido" && i.receivedQuantity !== null && i.receivedQuantity !== i.quantity && (
                               <span className="font-medium text-amber-700">chegou {qtyLabel(i.receivedQuantity, i.unit)}</span>
                             )}
@@ -251,7 +253,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             )}
                           </p>
                         </div>
-                        <p className="text-sm tabular-nums max-md:order-2" title="Quantidade pedida">
+                        <p className="text-[13px] tabular-nums max-md:order-2 md:text-right" title="Quantidade pedida">
                           {i.quantity === null ? (
                             <span className="text-xs text-neutral-400">sem quantidade</span>
                           ) : (
@@ -270,7 +272,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                           value={i.status}
                           onChange={(e) => setStatus([i.id], e.target.value as PurchaseStatus)}
                           aria-label={`Situação de ${i.name}`}
-                          className={`rounded-lg border px-2 py-1 text-base font-medium sm:text-sm ${STATUS_STYLE[i.status]}`}
+                          className={`h-6 rounded-md border px-1.5 text-base font-medium sm:text-xs ${STATUS_STYLE[i.status]}`}
                         >
                           {(Object.keys(STATUS_LABEL) as PurchaseStatus[]).map((s) => (
                             <option key={s} value={s}>
@@ -278,8 +280,8 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             </option>
                           ))}
                         </select>
-                        <button type="button" onClick={() => setEditing(i)} title="Detalhes: quantidade recebida e previsão" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
-                          <Pencil className="h-4 w-4" />
+                        <button type="button" onClick={() => setEditing(i)} title="Detalhes: quantidade recebida e previsão" className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
+                          <Pencil className="h-3.5 w-3.5" />
                         </button>
                       </li>
                     );
@@ -344,7 +346,7 @@ function NoteInput({ item, onSaved, onError }: { item: ReceivingItem; onSaved: (
       }}
       placeholder="Observação…"
       aria-label={`Observação de ${item.name}`}
-      className="w-full min-w-0 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-base placeholder:text-neutral-400 focus:border-orange-400 focus:bg-white focus:outline-none sm:text-sm max-md:order-last max-md:basis-full"
+      className="h-6 w-full min-w-0 rounded-md border border-transparent bg-neutral-50 px-2 text-base placeholder:text-neutral-300 hover:border-neutral-200 focus:border-orange-400 focus:bg-white focus:outline-none sm:text-xs max-md:order-last max-md:basis-full"
     />
   );
 }

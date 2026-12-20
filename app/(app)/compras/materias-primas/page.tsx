@@ -3,6 +3,8 @@ import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fortalezaDateISO } from "@/lib/dates";
+import { loadPurchaseLock } from "@/lib/compras/order";
+import { PurchaseLockBanner } from "@/components/compras/purchase-lock-banner";
 import { MaterialsLinkCard } from "@/components/compras/materials-link-card";
 import { MaterialsCountForm } from "@/components/compras/materials-count-form";
 import type { MaterialRow } from "@/lib/compras/stock-materials";
@@ -16,7 +18,8 @@ export default async function MateriasPrimasPage({ searchParams }: { searchParam
   const supabase = await createClient();
   const admin = createAdminClient();
 
-  const [{ data: materials }, { data: dayCounts }, { data: earlier }, { data: rawMaterials }, { data: setting }] = await Promise.all([
+  const [lock, { data: materials }, { data: dayCounts }, { data: earlier }, { data: rawMaterials }, { data: setting }] = await Promise.all([
+    loadPurchaseLock(admin),
     supabase.from("stock_materials").select("*").eq("active", true).order("position"),
     supabase.from("stock_material_counts").select("material_id, quantity").eq("count_date", date),
     // última contagem anterior ao dia aberto, para mostrar ao lado
@@ -69,6 +72,7 @@ export default async function MateriasPrimasPage({ searchParams }: { searchParam
   if (rows.length === 0) return <p className="text-sm text-neutral-500">Nenhum item cadastrado na lista de matérias-primas ainda.</p>;
   return (
     <div className="space-y-4">
+      {lock && <PurchaseLockBanner byName={lock.byName} />}
       <MaterialsLinkCard token={token} />
       <MaterialsCountForm key={date} date={date} rows={rows} canAddMaterial={canAddMaterial} />
     </div>
