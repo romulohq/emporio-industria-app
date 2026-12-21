@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Printer, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ResponseItem = {
@@ -15,6 +15,42 @@ export type ResponseItem = {
   minQuantity: number | null;
   toProduce: number | null;
 };
+
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Imprime um envio (loja, data e os produtos com quantidade informada, mínimo e a produzir) num documento à parte. */
+function printSession(storeName: string, createdAt: string, items: ResponseItem[]) {
+  const lines = items
+    .map((i) => {
+      const produce = i.toProduce === null ? "—" : `${i.toProduce} ${i.unit}`;
+      const min = i.minQuantity === null ? "—" : `${i.minQuantity} ${i.unit}`;
+      return `<tr><td>${esc(i.sectorName)}</td><td>${esc(i.productName)}</td><td class="q">${esc(`${i.quantity} ${i.unit}`)}</td><td class="q">${esc(min)}</td><td class="q"><b>${esc(produce)}</b></td></tr>`;
+    })
+    .join("");
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Envio de ${esc(storeName)}</title><style>
+    body{font-family:Arial,sans-serif;color:#171717;margin:24px;font-size:12px}
+    h1{font-size:18px;margin:0 0 2px}.d{color:#737373;margin:0 0 16px}
+    table{width:100%;border-collapse:collapse}th{text-align:left;font-size:10px;text-transform:uppercase;color:#737373;border-bottom:2px solid #171717;padding:4px 2px}
+    td{padding:4px 2px;border-bottom:1px solid #e5e5e5}.q{text-align:right;white-space:nowrap}th.q{text-align:right}
+  </style></head><body><h1>${esc(storeName)}</h1><p class="d">Envio de ${esc(createdAt)} · ${items.length} ${items.length === 1 ? "produto" : "produtos"}</p>
+  <table><thead><tr><th>Setor</th><th>Produto</th><th class="q">Qtd. informada</th><th class="q">Estoque mínimo</th><th class="q">A produzir</th></tr></thead><tbody>${lines}</tbody></table></body></html>`;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  const win = frame.contentWindow;
+  if (!doc || !win) {
+    frame.remove();
+    return;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  win.focus();
+  win.print();
+  setTimeout(() => frame.remove(), 60_000);
+}
 
 export function ResponseSessionRow({
   storeName,
@@ -65,6 +101,15 @@ export function ResponseSessionRow({
             {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             {open ? "Ocultar detalhes" : "Ver detalhes"}
           </button>
+          <button
+            type="button"
+            onClick={() => printSession(storeName, createdAt, items)}
+            aria-label={`Imprimir envio de ${storeName} em ${createdAt}`}
+            title="Imprimir este envio"
+            className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-md align-middle text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+          >
+            <Printer className="h-4 w-4" />
+          </button>
           {canDelete && (
             <button
               type="button"
@@ -72,7 +117,7 @@ export function ResponseSessionRow({
               disabled={busy}
               aria-label={`Excluir envio de ${storeName} em ${createdAt}`}
               title="Excluir este envio"
-              className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-md align-middle text-neutral-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md align-middle text-neutral-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
             </button>
