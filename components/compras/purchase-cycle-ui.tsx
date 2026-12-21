@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, HelpCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, HelpCircle, Lock, LockOpen, RefreshCw, X } from "lucide-react";
 import { refreshCycleStock, resolveIncident, startPurchaseCycle, unlockPurchaseCycle } from "@/app/(app)/compras/materias-primas/relatorio/actions";
 import { KIND_LABEL, resolutionLabel, resolutionsFor } from "@/lib/compras/cycle";
 import { addDaysISO } from "@/lib/dates";
@@ -197,6 +197,32 @@ type Choice = { resolution?: PurchaseIncidentResolution; date: string };
  * Incidências do ciclo anterior: uma linha por incidência, com a devolutiva escolhida num menu suspenso e uma ação em
  * massa para resolver várias de uma vez. Registrar é opcional; fica guardado e alimenta o desempenho dos fornecedores.
  */
+const DISMISS_KEY = "compras-incidencias-fechadas";
+const DISMISS_EVENT = "compras-incidencias-fechadas-change";
+function subscribeDismissed(callback: () => void) {
+  window.addEventListener(DISMISS_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(DISMISS_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+function readDismissed(): string | null {
+  try {
+    return window.localStorage.getItem(DISMISS_KEY);
+  } catch {
+    return null;
+  }
+}
+function dismissIncidents(signature: string) {
+  try {
+    window.localStorage.setItem(DISMISS_KEY, signature);
+  } catch {
+    // sem armazenamento: o card só some até recarregar
+  }
+  window.dispatchEvent(new Event(DISMISS_EVENT));
+}
+
 export function PurchaseIncidents({ open, resolved, today }: { open: IncidentView[]; resolved: ResolvedIncidentView[]; today: string }) {
   const router = useRouter();
   const tomorrow = addDaysISO(today, 1);
@@ -206,8 +232,12 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
   const [busy, setBusy] = useState<string | "all" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
+  // com tudo resolvido dá para fechar o card (x): fica fechado neste aparelho até surgir outra incidência
+  const signature = resolved.map((r) => r.id).sort().join(",");
+  const dismissedSignature = useSyncExternalStore(subscribeDismissed, readDismissed, () => null);
 
   if (open.length === 0 && resolved.length === 0) return null;
+  if (open.length === 0 && dismissedSignature === signature) return null;
   const stateOf = (id: string): Choice => choice[id] ?? { date: tomorrow };
   const patch = (id: string, next: Partial<Choice>) => setChoice((cur) => ({ ...cur, [id]: { ...(cur[id] ?? { date: tomorrow }), ...next } }));
   const chosen = open.filter((i) => stateOf(i.itemId).resolution);
@@ -271,6 +301,17 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
           <button type="button" onClick={() => setShowResolved((v) => !v)} className="ml-auto inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800">
             {resolved.length} {resolved.length === 1 ? "resolvida" : "resolvidas"}
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showResolved ? "rotate-180" : ""}`} />
+          </button>
+        )}
+        {open.length === 0 && (
+          <button
+            type="button"
+            onClick={() => dismissIncidents(signature)}
+            aria-label="Fechar incidências"
+            title="Fechar"
+            className={`rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 ${resolved.length > 0 ? "" : "ml-auto"}`}
+          >
+            <X className="h-4 w-4" />
           </button>
         )}
       </header>

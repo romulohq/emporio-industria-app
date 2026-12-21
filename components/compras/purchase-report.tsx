@@ -342,7 +342,13 @@ export function PurchaseReport({
     router.push("/compras/materias-primas/recebimento");
   }
 
-  // filtros em controle segmentado: discreto, com a contagem em cinza ao lado do nome
+  // os filtros ficam dentro do menu "Classificar", com a contagem em cinza ao lado do nome
+  const SORTS: { key: Sort; label: string }[] = [
+    { key: "setor", label: "Setor da lista" },
+    { key: "nome", label: "Nome (A–Z)" },
+    { key: "estoque", label: "Menor estoque primeiro" },
+    { key: "fornecedor", label: "Fornecedor" },
+  ];
   const FILTERS: { key: Filter; label: string }[] = [
     { key: "all", label: "Todos" },
     { key: "low", label: "Abaixo do mínimo" },
@@ -468,19 +474,14 @@ export function PurchaseReport({
         >
           <MarkerIcon className="h-4 w-4" />
         </button>
-        <label className="flex items-center gap-1.5 text-sm text-neutral-600">
-          Classificar
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-base sm:text-sm"
-          >
-            <option value="setor">Setor da lista</option>
-            <option value="nome">Nome (A–Z)</option>
-            <option value="estoque">Menor estoque primeiro</option>
-            <option value="fornecedor">Fornecedor</option>
-          </select>
-        </label>
+        <ViewMenu
+          filters={FILTERS.map((f) => ({ ...f, count: counts[f.key] }))}
+          filter={filter}
+          onFilter={setFilter}
+          sorts={SORTS}
+          sort={sort}
+          onSort={setSort}
+        />
         <button
           type="button"
           onClick={() => setSort(sort === "fornecedor" ? "setor" : "fornecedor")}
@@ -504,24 +505,6 @@ export function PurchaseReport({
         >
           <Printer className="h-4 w-4" />
         </button>
-      </div>
-
-      {/* 3) filtros */}
-      <div role="group" aria-label="Filtrar itens" className="inline-flex max-w-full overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
-        {FILTERS.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            aria-pressed={filter === key}
-            className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors ${
-              filter === key ? "bg-white font-semibold text-neutral-900 shadow-sm" : "font-medium text-neutral-500 hover:text-neutral-800"
-            }`}
-          >
-            {label}
-            <span className={`ml-1.5 text-xs tabular-nums ${filter === key ? "text-orange-600" : "text-neutral-400"}`}>{counts[key]}</span>
-          </button>
-        ))}
       </div>
 
       {message && (
@@ -876,6 +859,78 @@ function ReportItem({
           {draft.ordered ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Menu "Classificar": mostra (todos, abaixo do mínimo, ocultos, no pedido) e ordena a lista, tudo num lugar só. */
+function ViewMenu({
+  filters,
+  filter,
+  onFilter,
+  sorts,
+  sort,
+  onSort,
+}: {
+  filters: { key: Filter; label: string; count: number }[];
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  sorts: { key: Sort; label: string }[];
+  sort: Sort;
+  onSort: (s: Sort) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const active = filters.find((f) => f.key === filter);
+  const item = (selected: boolean) =>
+    `flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${selected ? "bg-orange-50 font-semibold text-neutral-900" : "text-neutral-700 hover:bg-neutral-50"}`;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+          filter !== "all" ? "border-orange-300 bg-orange-50 text-orange-700" : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+        }`}
+      >
+        Classificar
+        {filter !== "all" && active && <span className="rounded-full bg-orange-100 px-1.5 text-xs font-semibold text-orange-800">{active.label}</span>}
+        <ChevronDown className={`h-4 w-4 text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
+          <p className="px-2.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Mostrar</p>
+          {filters.map((f) => (
+            <button key={f.key} type="button" role="menuitemradio" aria-checked={filter === f.key} onClick={() => { onFilter(f.key); setOpen(false); }} className={item(filter === f.key)}>
+              <span className="flex-1">{f.label}</span>
+              <span className={`text-xs tabular-nums ${filter === f.key ? "text-orange-600" : "text-neutral-400"}`}>{f.count}</span>
+            </button>
+          ))}
+          <div className="my-1.5 border-t border-neutral-100" />
+          <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Ordenar por</p>
+          {sorts.map((s) => (
+            <button key={s.key} type="button" role="menuitemradio" aria-checked={sort === s.key} onClick={() => { onSort(s.key); setOpen(false); }} className={item(sort === s.key)}>
+              <span className="flex-1">{s.label}</span>
+              {sort === s.key && <Check className="h-3.5 w-3.5 text-orange-600" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

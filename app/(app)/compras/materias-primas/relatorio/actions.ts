@@ -75,6 +75,13 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
     .select("material_id");
   // sem permissão no Compras o banco não dá erro: simplesmente não grava nenhuma linha
   if (error || !data || data.length === 0) return { error: "Não foi possível salvar. Verifique se você tem acesso ao menu Compras." };
+
+  // o fornecedor escolhido fica salvo na relação do item ("Fornecem este item"): nas próximas compras ele já vem na frente da lista
+  if (typeof patch.supplier_id === "string") {
+    await supabase
+      .from("stock_material_suppliers")
+      .upsert(ids.map((material_id) => ({ material_id, supplier_id: patch.supplier_id as string })), { onConflict: "material_id,supplier_id", ignoreDuplicates: true });
+  }
   return { saved: data.length };
 }
 
