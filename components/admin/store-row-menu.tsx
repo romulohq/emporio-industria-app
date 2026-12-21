@@ -7,7 +7,7 @@ import { MoreVertical } from "lucide-react";
 import { regenerateStoreToken } from "@/app/(app)/admin/lojas/actions";
 
 const MENU_WIDTH = 224;
-const MENU_HEIGHT = 176;
+const MENU_HEIGHT = 216;
 
 /**
  * Os três pontinhos da linha da loja. O menu é desenhado fora da tabela (ela tem rolagem e cortava o menu nas últimas
@@ -79,6 +79,9 @@ export function StoreRowMenu({ storeId }: { storeId: string }) {
           >
             <Link href={`/admin/lojas/${storeId}`} className={item} onClick={close}>
               Editar loja
+            </Link>
+            <Link href={`/admin/lojas/${storeId}/itens-do-relato`} className={item} onClick={close}>
+              Itens do relato de estoque
             </Link>
             <Link href={`/admin/lojas/${storeId}/estoque-minimo`} className={item} onClick={close}>
               Estoque mínimo

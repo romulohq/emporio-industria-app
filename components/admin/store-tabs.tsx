@@ -10,6 +10,7 @@ export function StoreTabs({ storeId }: { storeId: string }) {
   const base = `/admin/lojas/${storeId}`;
   const tabs = [
     { href: base, label: "Dados da loja" },
+    { href: `${base}/itens-do-relato`, label: "Itens do relato" },
     { href: `${base}/estoque-minimo`, label: "Estoque mínimo" },
     { href: `${base}/prazos`, label: "Dias de entrega e prazos" },
   ];
