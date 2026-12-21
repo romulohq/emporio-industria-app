@@ -56,7 +56,7 @@ export function UpdateOrdersButton({ lateCount, unit = "rui", brand }: { lateCou
         className={`inline-flex items-center gap-1.5 rounded-lg ${tone.button} px-3 py-1.5 text-xs font-semibold text-white transition-colors disabled:cursor-wait`}
       >
         <RefreshCw className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />
-        {pending ? "Atualizando..." : "Atualizar ordem de produção"}
+        {pending ? "Atualizando..." : `Atualizar ordem de ${unit === "osorio" ? "separação" : "produção"}`}
         {!pending && lateCount > 0 && (
           <span className={`rounded-full bg-white px-1.5 text-[10px] font-bold leading-4 ${tone.badge}`}>{lateCount}</span>
         )}

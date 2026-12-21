@@ -35,7 +35,11 @@ async function loadOsorioStoreIds(admin: ReturnType<typeof createAdminClient>): 
  */
 export async function computeDayOrderPlan(
   deliveryDateISO: string,
-  options: { excludeReportIds?: Set<string> } = {}
+  options: {
+    excludeReportIds?: Set<string>;
+    /** só as lojas de uma fábrica (a geração diária roda uma vez por fábrica, cada uma no seu calendário) */
+    unit?: "rui" | "osorio";
+  } = {}
 ): Promise<DayOrderPlan> {
   const admin = createAdminClient();
   const weekday = weekdayOfISODate(deliveryDateISO);
@@ -45,7 +49,11 @@ export async function computeDayOrderPlan(
     .select("store_id")
     .eq("weekday", weekday);
 
-  const storeIds = [...new Set((dayStores ?? []).map((d) => d.store_id as string))];
+  let storeIds = [...new Set((dayStores ?? []).map((d) => d.store_id as string))];
+  if (options.unit) {
+    const osorioStoreIds = await loadOsorioStoreIds(admin);
+    storeIds = storeIds.filter((id) => (options.unit === "osorio") === osorioStoreIds.has(id));
+  }
   if (storeIds.length === 0) return { byProduct: new Map(), productsById: new Map() };
 
   // a store has ~70 minimums and a day has 18+ stores: far past the 1000-row cap of a single request

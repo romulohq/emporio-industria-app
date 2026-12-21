@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { classifyCycleReports, type CycleReportLike } from "@/lib/orders/classify-send";
-import { sendDeadlineDateForDelivery, sendDeadlineForDelivery, SEND_DEADLINE_TIME } from "@/lib/delivery-schedule";
+import { sendDeadlineDateForDelivery, sendDeadlineForDelivery, SEND_DEADLINE_TIME, type ScheduleRule } from "@/lib/delivery-schedule";
 import { fortalezaDateISO, weekdayOfISODate, zonedInstant, addDaysISO } from "@/lib/dates";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import type { DeliveryRoute, Store, StoreDeliveryDay, Weekday } from "@/lib/types/database.types";
@@ -54,15 +54,17 @@ async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry
   const now = new Date();
   const todayISO = fortalezaDateISO();
   const yesterdayISO = addDaysISO(todayISO, -1);
+  // Osório (untilDelivery): calendário próprio, fechado no fim de semana — a entrega de segunda é separada na própria segunda
+  const rule: ScheduleRule = untilDelivery ? "osorio" : "rui";
 
   // a deadline is always 2–3 days before its delivery, so these are the only
   // deliveries that can have a deadline today or yesterday
-  const cohorts = [1, 2, 3]
+  const cohorts = (untilDelivery ? [0, 1, 2, 3] : [1, 2, 3])
     .map((offset) => addDaysISO(todayISO, offset))
     .map((deliveryDate) => ({
       deliveryDate,
       weekday: weekdayOfISODate(deliveryDate),
-      sendDate: sendDeadlineDateForDelivery(deliveryDate),
+      sendDate: sendDeadlineDateForDelivery(deliveryDate, rule),
     }))
     .filter((c) => (untilDelivery ? c.sendDate <= todayISO : c.sendDate === todayISO || c.sendDate === yesterdayISO));
 
@@ -99,7 +101,7 @@ async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry
       .select("id, store_id, delivery_date, created_at, late_for_order_id, late_without_order, late_acknowledged")
       .or("late_for_order_id.not.is.null,late_without_order.eq.true")
       .eq("late_acknowledged", false)
-      .gt("delivery_date", todayISO),
+      [untilDelivery ? "gte" : "gt"]("delivery_date", todayISO),
   ]);
 
   const reportRows = [...((cohortReports ?? []) as ReportRow[]), ...((awaiting ?? []) as ReportRow[])];
@@ -166,7 +168,7 @@ async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry
 
   for (const { config, cohort } of configCohorts) {
     const key = `${config.store_id}:${cohort.deliveryDate}`;
-    const deadline = sendDeadlineForDelivery(cohort.deliveryDate);
+    const deadline = sendDeadlineForDelivery(cohort.deliveryDate, rule);
     const classified = classifyCycleReports(reportsByKey.get(key) ?? [], deadline.getTime(), lastDecisionByReport);
     const carriedOver = cohort.sendDate < todayISO;
 
@@ -192,7 +194,7 @@ async function loadSendMonitor(untilDelivery: boolean): Promise<SendMonitorEntry
   for (const [key, rows] of reportsByKey) {
     if (shown.has(key)) continue;
     const [storeId, deliveryDate] = key.split(":");
-    const classified = classifyCycleReports(rows, sendDeadlineForDelivery(deliveryDate).getTime(), lastDecisionByReport);
+    const classified = classifyCycleReports(rows, sendDeadlineForDelivery(deliveryDate, rule).getTime(), lastDecisionByReport);
     if (classified?.state !== "late") continue;
     entries.push(makeEntry(storeId, deliveryDate, "late", classified.sentAt, false));
   }

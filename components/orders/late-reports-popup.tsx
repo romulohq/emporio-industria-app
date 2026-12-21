@@ -6,7 +6,7 @@ import { weekdayOfISODate, formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import type { LateStoreGroup } from "@/lib/orders/group-late-by-store";
 
-export function LateReportsPopup({ stores }: { stores: LateStoreGroup[] }) {
+export function LateReportsPopup({ stores, separating = false }: { stores: LateStoreGroup[]; separating?: boolean }) {
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed || stores.length === 0) return null;
@@ -34,6 +34,7 @@ export function LateReportsPopup({ stores }: { stores: LateStoreGroup[] }) {
               deliveryDate={store.deliveryDate}
               deliveryLabel={`${WEEKDAY_LABELS[weekdayOfISODate(store.deliveryDate)]}, ${formatBrDate(store.deliveryDate)}`}
               sentAt={store.sentAt}
+              separating={separating}
             />
           ))}
         </div>

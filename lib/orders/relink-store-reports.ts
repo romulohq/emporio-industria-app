@@ -4,6 +4,7 @@ import { fortalezaDateISO, zonedInstant, addDaysISO } from "@/lib/dates";
 import { nextDeliveryDate, productionDateForDelivery, SEND_DEADLINE_TIME } from "@/lib/delivery-schedule";
 import { planRelink } from "@/lib/orders/plan-relink";
 import { flagLateWithoutOrder } from "@/lib/orders/late-without-order";
+import { loadOsorioScope, ruleForStore } from "@/lib/orders/osorio-scope";
 import type {
   Product,
   ProductionOrder,
@@ -33,6 +34,7 @@ export async function relinkStoreReports(additions: WeekdayAddition[]): Promise<
   for (const a of additions) byStore.set(a.storeId, [...(byStore.get(a.storeId) ?? []), a.weekday]);
 
   const relinkedRows: { report: StoreStockReport; deliveryDate: string }[] = [];
+  const osorio = await loadOsorioScope(admin);
 
   for (const [storeId, addedWeekdays] of byStore) {
     const { data: days } = await admin.from("store_delivery_days").select("weekday").eq("store_id", storeId);
@@ -40,8 +42,9 @@ export async function relinkStoreReports(additions: WeekdayAddition[]): Promise<
 
     // widest window any addition could need: since the earliest previous production day
     const earliestTarget = addedWeekdays.map((w) => nextDeliveryDate(todayISO, w)).sort()[0];
+    const rule = ruleForStore(osorio, storeId);
     const windowStart = zonedInstant(
-      productionDateForDelivery(addDaysISO(earliestTarget, -7)),
+      productionDateForDelivery(addDaysISO(earliestTarget, -7), rule),
       SEND_DEADLINE_TIME
     );
 
@@ -56,6 +59,7 @@ export async function relinkStoreReports(additions: WeekdayAddition[]): Promise<
       todayISO,
       currentWeekdays,
       addedWeekdays,
+      rule,
       reports: ((reports ?? []) as StoreStockReport[]).map((r) => ({
         id: r.id,
         delivery_date: r.delivery_date,

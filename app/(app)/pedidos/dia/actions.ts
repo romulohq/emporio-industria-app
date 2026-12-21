@@ -12,6 +12,7 @@ import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { getUndecidedLateReports, groupLateReports } from "@/lib/orders/late-reports";
 import { deliveryDatesProducedOn } from "@/lib/delivery-schedule";
+import { includeStoreInDayOrder, type IncludeStoreResult } from "@/lib/orders/include-store-in-day-order";
 import {
   manualContributionSchema,
   clearContributionSchema,
@@ -104,8 +105,8 @@ export async function updateDayOrders(
 
   // every late report was decided above, so generating from all reports is consistent with the
   // decisions (refused ones stay out, locked contributions stay as the admin set them)
-  for (const deliveryDate of deliveryDatesProducedOn(fortalezaDateISO())) {
-    await generateDayOrders(deliveryDate);
+  for (const deliveryDate of deliveryDatesProducedOn(fortalezaDateISO(), unit)) {
+    await generateDayOrders(deliveryDate, unit);
   }
 
   revalidateOrdersPaths();
@@ -313,4 +314,59 @@ export async function includeLateStore(formData: FormData) {
     .in("id", mine.map((r) => r.reportId));
 
   revalidateOrdersPaths();
+}
+
+/**
+ * Histórico de pedidos (Osório): inclui à mão o pedido de uma loja na ordem de separação de um dia, mesmo depois do
+ * dia da entrega — para entregas em que o envio da loja ficou de fora (atrasado e não aceito) ou não foi concluído.
+ * Só a quantidade dessa loja entra; os envios atrasados dela ficam como decididos ("incluído").
+ */
+export async function includeStoreInDay(
+  storeId: string,
+  deliveryDate: string,
+  brand?: string
+): Promise<{ error?: string; result?: IncludeStoreResult }> {
+  const { userId } = await requireOrdersAccess("osorio");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) return { error: "Data inválida." };
+
+  const admin = createAdminClient();
+  const osorioBrand = parseBrand(brand);
+  const scope = await loadUnitScope(admin, osorioBrand ? osorioOrdersFor(osorioBrand) : OSORIO_ORDERS);
+  if (!scope.storeIds.has(storeId)) return { error: "Esta loja não faz parte dos Pedidos Osório." };
+
+  let result: IncludeStoreResult;
+  try {
+    result = await includeStoreInDayOrder(storeId, deliveryDate);
+  } catch {
+    return { error: "Não foi possível incluir o pedido. Tente novamente." };
+  }
+  if (result.sentAt === null) return { error: "Esta loja ainda não enviou nenhum pedido." };
+
+  // os envios atrasados dessa loja para a entrega passam a "decididos": foram incluídos
+  const { data: late } = await admin
+    .from("store_stock_reports")
+    .select("id, product_id")
+    .eq("store_id", storeId)
+    .eq("delivery_date", deliveryDate)
+    .or("late_for_order_id.not.is.null,late_without_order.eq.true")
+    .eq("late_acknowledged", false);
+  if (late?.length) {
+    const { data: products } = await admin.from("products").select("id, sector_id").in("id", [...new Set(late.map((r) => r.product_id as string))]);
+    const sectorByProduct = new Map((products ?? []).map((p) => [p.id as string, p.sector_id as string]));
+    await admin.from("late_report_decisions").insert(
+      late
+        .filter((r) => sectorByProduct.has(r.product_id as string))
+        .map((r) => ({
+          report_id: r.id as string,
+          sector_id: sectorByProduct.get(r.product_id as string) as string,
+          delivery_date: deliveryDate,
+          decision: "regenerated" as const,
+          decided_by: userId,
+        }))
+    );
+    await admin.from("store_stock_reports").update({ late_acknowledged: true }).in("id", late.map((r) => r.id as string));
+  }
+
+  revalidateOrdersPaths();
+  return { result };
 }

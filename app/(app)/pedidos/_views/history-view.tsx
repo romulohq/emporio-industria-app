@@ -8,10 +8,12 @@ import { loadUnitScope } from "@/lib/orders/unit-scope";
 import { scopeOrdersToBrand } from "@/lib/orders/brand-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { StatusBadge } from "@/components/orders/status-badge";
+import { IncludeStoreButton } from "@/components/orders/include-store-button";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
 import { updateOrderStatus } from "@/app/(app)/pedidos/actions";
 import { loadDaySendHistory, type DaySendHistory } from "@/lib/orders/day-send-history";
-import { weekdayOfISODate, formatBrDate, fortalezaDateISO } from "@/lib/dates";
+import { weekdayOfISODate, formatBrDate, fortalezaDateISO, addDaysISO } from "@/lib/dates";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { STATUS_LABELS, STATUS_ORDER, WEEKDAY_LABELS, formatDateTime, formatQuantity } from "@/lib/format/labels";
 import type { Product, ProductionOrder, ProductionOrderContribution, Sector, Store } from "@/lib/types/database.types";
 
@@ -33,7 +35,8 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
       .eq("source", "auto_route")
       .in("sector_id", [...scope.sectorIds])
       .in("status", ["pending", "in_progress", "completed"])
-      .lte("delivery_date", todayISO)
+      // Osório: a entrega de hoje ainda aparece em "Pedidos a separar"; o histórico começa no dia seguinte
+      [ctx.key === "osorio" ? "lt" : "lte"]("delivery_date", todayISO)
       .order("delivery_date", { ascending: false })
       .limit(500),
     supabase.from("sectors").select("*"),
@@ -79,7 +82,37 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
     tree.set(order.delivery_date, bySector);
   }
 
+  // Osório: uma entrega em que as lojas enviaram mas nenhum pedido chegou a ser gerado (ex.: o envio veio depois do prazo e
+  // ninguém o aceitou) também entra no histórico, para dar para ver quem enviou e quem não enviou
+  if (!ctx.bySector && scope.storeIds.size > 0) {
+    const sentDates = await fetchAll<{ delivery_date: string | null }>((from, to) =>
+      reader
+        .from("store_stock_reports")
+        .select("delivery_date")
+        .in("store_id", [...scope.storeIds])
+        .not("delivery_date", "is", null)
+        .lt("delivery_date", todayISO)
+        .gte("delivery_date", addDaysISO(todayISO, -60))
+        .order("delivery_date", { ascending: false })
+        .order("id")
+        .range(from, to)
+    );
+    for (const row of sentDates) if (row.delivery_date && !tree.has(row.delivery_date)) tree.set(row.delivery_date, new Map());
+  }
+
   const dateEntries = [...tree.entries()].sort(([a], [b]) => (a < b ? 1 : -1));
+
+  // lojas que entraram em alguma ordem de cada entrega
+  const contributedByDate = (() => {
+    const byDate = new Map<string, Set<string>>();
+    const dateByOrder = new Map(ordersList.map((o) => [o.id, o.delivery_date]));
+    for (const c of contributions ?? []) {
+      const date = dateByOrder.get(c.order_id);
+      if (!date) continue;
+      byDate.set(date, (byDate.get(date) ?? new Set<string>()).add(c.store_id));
+    }
+    return byDate;
+  })();
 
   // Osório: quem enviou e quem não enviou cada entrega (o Rui Barbosa segue com a lista de sempre)
   const sendHistory: Map<string, DaySendHistory> = ctx.bySector
@@ -91,16 +124,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
         Object.fromEntries(
           ((await reader.from("stores").select("id, name").in("id", [...scope.storeIds])).data ?? []).map((st) => [st.id as string, st.name as string])
         ),
-        (() => {
-          const byDate = new Map<string, Set<string>>();
-          const dateByOrder = new Map(ordersList.map((o) => [o.id, o.delivery_date]));
-          for (const c of contributions ?? []) {
-            const date = dateByOrder.get(c.order_id);
-            if (!date) continue;
-            byDate.set(date, (byDate.get(date) ?? new Set<string>()).add(c.store_id));
-          }
-          return byDate;
-        })()
+        contributedByDate
       );
 
   // a lista de produtos de um dia (detalhes de cada pedido)
@@ -233,19 +257,21 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
                           {day.missing.length} sem enviar
                         </span>
                       )}
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600">
-                        {orderCount} {orderCount === 1 ? "produto" : "produtos"}
+                      <span className={`rounded-full px-2 py-0.5 font-medium ${orderCount === 0 ? "bg-red-50 text-red-700" : "bg-neutral-100 text-neutral-600"}`}>
+                        {orderCount === 0 ? "Nenhum pedido gerado" : `${orderCount} ${orderCount === 1 ? "produto" : "produtos"}`}
                       </span>
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-3">
-                    <Link
-                      href={`${ctx.basePath}/dia/imprimir-romaneio?date=${deliveryDate}`}
-                      className="hidden items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 sm:flex"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      Reimprimir romaneio
-                    </Link>
+                    {orderCount > 0 && (
+                      <Link
+                        href={`${ctx.basePath}/dia/imprimir-romaneio?date=${deliveryDate}`}
+                        className="hidden items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 sm:flex"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Reimprimir romaneio
+                      </Link>
+                    )}
                     <ChevronRight className="h-5 w-5 text-neutral-400 transition-transform group-open:rotate-90" />
                   </span>
                 </summary>
@@ -276,6 +302,15 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
                                     ? `Enviado depois do prazo, aceito · ${formatDateTime(store.sentAt)}`
                                     : `Enviado atrasado, aguardando aprovação · ${formatDateTime(store.sentAt)}`}
                               </p>
+                              {!contributedByDate.get(deliveryDate)?.has(store.storeId) && (
+                                <IncludeStoreButton
+                                  storeId={store.storeId}
+                                  storeName={store.storeName}
+                                  deliveryDate={deliveryDate}
+                                  deliveryLabel={`${weekday}, ${formatBrDate(deliveryDate)}`}
+                                  brand={ctx.brand}
+                                />
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -300,9 +335,19 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
                               </div>
                               <p className="mt-0.5 pl-4 text-xs leading-snug text-neutral-600">
                                 {store.usingOrderFrom
-                                  ? `Não enviou pedido novo — a produção usou o último pedido dele, enviado em ${formatDateTime(store.usingOrderFrom)}`
+                                  ? `Não enviou pedido novo — a separação usou o último pedido dele, enviado em ${formatDateTime(store.usingOrderFrom)}`
                                   : "Não enviou pedido novo e nunca enviou um pedido antes — ficou fora do pedido"}
                               </p>
+                              {store.usingOrderFrom && !contributedByDate.get(deliveryDate)?.has(store.storeId) && (
+                                <IncludeStoreButton
+                                  storeId={store.storeId}
+                                  storeName={store.storeName}
+                                  deliveryDate={deliveryDate}
+                                  deliveryLabel={`${weekday}, ${formatBrDate(deliveryDate)}`}
+                                  brand={ctx.brand}
+                                  label="Incluir o último pedido"
+                                />
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -312,6 +357,13 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
                     </section>
                   </div>
 
+                  {orderCount === 0 && (
+                    <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+                      Nenhum pedido foi gerado para esta entrega. Quando uma loja envia depois do prazo e o envio não é aceito antes do dia da entrega, ele fica de fora do pedido.
+                    </p>
+                  )}
+
+                  {orderCount > 0 && (
                   <details className="group/details rounded-xl border border-neutral-200 bg-white">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium text-neutral-800 [&::-webkit-details-marker]:hidden">
                       <span>Detalhes do pedido — {orderCount} {orderCount === 1 ? "produto" : "produtos"}</span>
@@ -332,6 +384,7 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
                       {productLists(bySector)}
                     </div>
                   </details>
+                  )}
                 </div>
               </details>
             );

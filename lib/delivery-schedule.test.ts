@@ -155,3 +155,56 @@ describe("computeCurrentCycle (store form)", () => {
     expect(computeCurrentCycle([], at(DAY.mon))).toBeNull();
   });
 });
+
+describe("Fábrica Osório de Paiva (sem separação no fim de semana)", () => {
+  it("entrega de segunda: separada na própria segunda, envio até domingo 23:59", () => {
+    expect(productionDateForDelivery(DAY.nextMon, "osorio")).toBe(DAY.nextMon);
+    expect(sendDeadlineDateForDelivery(DAY.nextMon, "osorio")).toBe(DAY.sun);
+    expect(weekdayOfISODate(sendDeadlineDateForDelivery(DAY.nextMon, "osorio"))).toBe("sunday");
+    expect(sendDeadlineForDelivery(DAY.nextMon, "osorio").getTime()).toBeGreaterThan(sendDeadlineForDelivery(DAY.nextMon).getTime());
+  });
+
+  it("entrega de terça: separada na segunda, envio até domingo 23:59", () => {
+    expect(productionDateForDelivery(DAY.tue, "osorio")).toBe(DAY.mon);
+    expect(sendDeadlineDateForDelivery(DAY.tue, "osorio")).toBe("2026-10-04");
+  });
+
+  it("os outros dias seguem a regra de sempre (D-1)", () => {
+    for (const delivery of [DAY.wed, DAY.thu, DAY.fri]) {
+      expect(productionDateForDelivery(delivery, "osorio")).toBe(productionDateForDelivery(delivery));
+      expect(sendDeadlineDateForDelivery(delivery, "osorio")).toBe(sendDeadlineDateForDelivery(delivery));
+    }
+  });
+
+  it("nunca separa no sábado nem no domingo", () => {
+    for (let i = 0; i < 28; i++) {
+      const delivery = new Date(Date.UTC(2026, 9, 5 + i, 12)).toISOString().slice(0, 10);
+      expect(["saturday", "sunday"]).not.toContain(weekdayOfISODate(productionDateForDelivery(delivery, "osorio")));
+    }
+  });
+
+  it("dias da semana da grade: segunda separa na segunda, envio no domingo", () => {
+    expect(productionWeekdayForDelivery("monday", "osorio")).toBe("monday");
+    expect(sendWeekdayForDelivery("monday", "osorio")).toBe("sunday");
+    expect(productionWeekdayForDelivery("monday")).toBe("saturday");
+  });
+
+  it("a separação de segunda gera as entregas de segunda e de terça; sábado e domingo não geram nada", () => {
+    expect(deliveryDatesProducedOn(DAY.mon, "osorio")).toEqual([DAY.mon, DAY.tue]);
+    expect(deliveryDatesProducedOn(DAY.sat, "osorio")).toEqual([]);
+    expect(deliveryDatesProducedOn(DAY.sun, "osorio")).toEqual([]);
+    // Rui segue igual: sábado produz domingo e segunda
+    expect(deliveryDatesProducedOn(DAY.sat)).toEqual([DAY.sun, DAY.nextMon]);
+  });
+
+  it("na segunda de manhã a entrega de segunda já está em separação", () => {
+    expect(deliveryDatesInProduction(DAY.mon, "osorio")).toContain(DAY.mon);
+    expect(deliveryDatesInProduction(DAY.mon)).not.toContain(DAY.mon);
+  });
+
+  it("envio no sábado ou no domingo para a segunda do Osório não é atrasado", () => {
+    const sundayEvening = new Date("2026-10-11T22:00:00-03:00");
+    expect(computeCurrentCycle(["monday"], sundayEvening, "osorio")?.deadline.getTime()).toBeGreaterThan(sundayEvening.getTime());
+    expect(computeCurrentCycle(["monday"], sundayEvening)?.deadline.getTime()).toBeLessThan(sundayEvening.getTime());
+  });
+});

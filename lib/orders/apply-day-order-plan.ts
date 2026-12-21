@@ -13,7 +13,13 @@ import type { ProductionOrderContribution } from "@/lib/types/database.types";
 export async function applyDayOrderPlan(
   deliveryDateISO: string,
   plan: DayOrderPlan,
-  options: { sectorId?: string } = {}
+  options: {
+    sectorId?: string;
+    /** só os produtos destes setores (a geração por fábrica não mexe nas ordens da outra) */
+    onlySectorIds?: Set<string>;
+    /** exclui os produtos destes setores */
+    exceptSectorIds?: Set<string>;
+  } = {}
 ): Promise<{ productsUpdated: number }> {
   const admin = createAdminClient();
   const { byProduct, productsById } = plan;
@@ -34,6 +40,8 @@ export async function applyDayOrderPlan(
     const sectorId = product?.sector_id ?? openSectorByProduct.get(productId);
     if (!sectorId) continue;
     if (options.sectorId && sectorId !== options.sectorId) continue;
+    if (options.onlySectorIds && !options.onlySectorIds.has(sectorId)) continue;
+    if (options.exceptSectorIds?.has(sectorId)) continue;
 
     const fresh = byProduct.get(productId) ?? new Map<string, { quantity: number; reportId: string }>();
     // sem falta no plano e sem pedido aberto: nada a fazer

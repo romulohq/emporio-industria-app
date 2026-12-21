@@ -12,12 +12,15 @@ export function LateStoreCard({
   deliveryDate,
   deliveryLabel,
   sentAt,
+  separating = false,
 }: {
   storeId: string;
   storeName: string;
   deliveryDate: string;
   deliveryLabel: string;
   sentAt: string;
+  /** Osório: "separação" no lugar de "produção" */
+  separating?: boolean;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<"include" | "dismiss" | null>(null);
@@ -48,7 +51,7 @@ export function LateStoreCard({
           className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${pending === "include" ? "animate-spin" : ""}`} />
-          Atualizar ordem de produção
+          Atualizar ordem de {separating ? "separação" : "produção"}
         </button>
         <button
           type="button"

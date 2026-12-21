@@ -14,7 +14,7 @@ export type ResponseSession = {
 };
 
 /** The list of store submissions, with row selection and deleting one or many at once. */
-export function ResponsesTable({ sessions, canDelete = true }: { sessions: ResponseSession[]; canDelete?: boolean }) {
+export function ResponsesTable({ sessions, canDelete = true, separating = false }: { sessions: ResponseSession[]; canDelete?: boolean; separating?: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export function ResponsesTable({ sessions, canDelete = true }: { sessions: Respo
       ids.length === 1
         ? `Excluir o envio de ${label}? Isso apaga o registro de forma definitiva.`
         : `Excluir ${ids.length} envios selecionados? Isso apaga os registros de forma definitiva.`;
-    if (!window.confirm(`${question}\n\nA quantidade que esse envio colocou nas ordens de produção de hoje em diante também é retirada. Ordens de datas passadas não mudam.`)) return;
+    if (!window.confirm(`${question}\n\nA quantidade que esse envio colocou nas ordens de ${separating ? "separação" : "produção"} de hoje em diante também é retirada. Ordens de datas passadas não mudam.`)) return;
     setError(null);
     startTransition(async () => {
       const result = await deleteStockSubmissions(ids);
@@ -116,6 +116,7 @@ export function ResponsesTable({ sessions, canDelete = true }: { sessions: Respo
                 onDelete={() => remove([session.submissionId], `${session.storeName} (${session.createdAt})`)}
                 busy={pending}
                 canDelete={canDelete}
+                separating={separating}
               />
             ))}
             {sessions.length === 0 && (

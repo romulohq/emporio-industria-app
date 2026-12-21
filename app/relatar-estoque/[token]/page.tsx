@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { StockReportForm, type ReportProduct } from "@/components/public/stock-report-form";
 import { submitStockReport } from "./actions";
 import { computeCurrentCycle, isCycleLate } from "@/lib/delivery-schedule";
+import { loadOsorioScope, ruleForStore } from "@/lib/orders/osorio-scope";
 import { COOK_CHILL_LABEL, nextCookChillDelivery, storeReceivesCookChill } from "@/lib/orders/cook-chill";
 import { formatBrDate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
@@ -43,7 +44,9 @@ export default async function RelatarEstoquePage({
     .select("*")
     .eq("store_id", store.id);
 
-  const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday));
+  // a Fábrica Osório fecha no fim de semana: a entrega de segunda tem prazo até o domingo 23:59
+  const osorioScope = await loadOsorioScope(admin);
+  const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday), new Date(), ruleForStore(osorioScope, store.id));
 
   // Osório: prazo vencido só vira um aviso para quem envia; o formulário continua liberado (o atraso fica registrado para o administrador)
   const { data: osorioUnit } = await admin.from("production_units").select("id").eq("slug", OSORIO_ORDERS.unitSlug).maybeSingle();

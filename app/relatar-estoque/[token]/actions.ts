@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isWholeUnit, stockReportRowSchema } from "@/lib/validations/stock-report";
 import { computeCurrentCycle } from "@/lib/delivery-schedule";
+import { loadOsorioScope, ruleForStore } from "@/lib/orders/osorio-scope";
 import { storeReceivesCookChill } from "@/lib/orders/cook-chill";
 import { flagLateWithoutOrder } from "@/lib/orders/late-without-order";
 import { compareSectorNames } from "@/lib/format/sectors";
@@ -50,7 +51,8 @@ export async function submitStockReport(
     .select("*")
     .eq("store_id", store.id);
 
-  const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday));
+  const osorioScope = await loadOsorioScope(admin);
+  const cycle = computeCurrentCycle(((deliveryDays ?? []) as StoreDeliveryDay[]).map((d) => d.weekday), new Date(), ruleForStore(osorioScope, store.id));
 
   // Osório: entrega sem Cook & Chill não aceita as proteínas do Cook & Chill (o formulário já as bloqueia; isto protege o envio)
   const blockedProductIds = new Set<string>();

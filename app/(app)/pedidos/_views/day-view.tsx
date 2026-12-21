@@ -82,7 +82,8 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
       .select("*")
       .eq("source", "auto_route")
       .in("status", ["pending", "in_progress"])
-      .gt("delivery_date", todayISO)
+      // Osório: a entrega de hoje (segunda) está sendo separada agora; no Rui a entrega que chegou já vai para o histórico
+      [ctx.key === "osorio" ? "gte" : "gt"]("delivery_date", todayISO)
       .order("delivery_date", { ascending: true }),
     supabase.from("sectors").select("*"),
     supabase.from("products").select("*"),
@@ -179,7 +180,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
   // deliveries whose production day has started should already have an order — check them for
   // missing stores even when nothing was generated yet, so a day with zero reports isn't
   // simply invisible just because there's no order to hang the warning on
-  const inProductionDates = deliveryDatesInProduction(todayISO);
+  const inProductionDates = deliveryDatesInProduction(todayISO, ctx.key);
   const orderDates = dateEntries.map(([d]) => d);
   const checkDates = [...new Set([...orderDates, ...inProductionDates])];
   const weekdaysNeeded = [...new Set(checkDates.map((d) => weekdayOfISODate(d)))];
@@ -371,7 +372,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
 
       {lateStores.length > 0 && (
         <>
-          <LateReportsPopup stores={lateStores} />
+          <LateReportsPopup stores={lateStores} separating={!ctx.bySector} />
           <div className="space-y-2">
             {lateStores.map((store) => (
               <LateStoreCard
@@ -381,6 +382,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
                 deliveryDate={store.deliveryDate}
                 deliveryLabel={`${WEEKDAY_LABELS[weekdayOfISODate(store.deliveryDate)]}, ${formatBrDate(store.deliveryDate)}`}
                 sentAt={store.sentAt}
+                separating={!ctx.bySector}
               />
             ))}
           </div>
@@ -399,8 +401,8 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
             <div>
               <h2 className="text-lg font-bold text-neutral-900">
                 {ctx.bySector
-                  ? `Ordem de produção — ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate))]}, ${formatBrDate(productionDateForDelivery(deliveryDate))}`
-                  : `Pedidos para separação - ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate))].toLowerCase()} ${formatBrDate(productionDateForDelivery(deliveryDate))}`}
+                  ? `Ordem de produção — ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate, ctx.key))]}, ${formatBrDate(productionDateForDelivery(deliveryDate, ctx.key))}`
+                  : `Pedidos para separação - ${WEEKDAY_LABELS[weekdayOfISODate(productionDateForDelivery(deliveryDate, ctx.key))].toLowerCase()} ${formatBrDate(productionDateForDelivery(deliveryDate, ctx.key))}`}
               </h2>
               <p className="text-sm text-neutral-500">
                 Entrega: {WEEKDAY_LABELS[weekdayOfISODate(deliveryDate)]}, {formatBrDate(deliveryDate)}
@@ -478,7 +480,7 @@ export async function DayView({ ctx }: { ctx: OrdersContext }) {
                 >
                   <span className="flex items-center gap-2 font-semibold text-neutral-900">
                     {!ctx.bySector && <ChevronRight className="h-4 w-4 shrink-0 text-neutral-400 transition-transform group-open/all:rotate-90" />}
-                    {ctx.bySector ? sectorsById[sectorId]?.name : "Somatório da produção"}
+                    {ctx.bySector ? sectorsById[sectorId]?.name : "Somatório da separação"}
                     {maxVersion > 1 && (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
                         Versão {maxVersion}

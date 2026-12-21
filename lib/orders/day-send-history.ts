@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyCycleReports, type CycleReportLike } from "@/lib/orders/classify-send";
 import { sendDeadlineForDelivery } from "@/lib/delivery-schedule";
+import { loadOsorioScope, ruleForStore } from "@/lib/orders/osorio-scope";
 import { weekdayOfISODate } from "@/lib/dates";
 import type { StoreDeliveryDay } from "@/lib/types/database.types";
 
@@ -39,6 +40,7 @@ export async function loadDaySendHistory(
   const storeIds = [...scopeStoreIds];
   if (dates.length === 0 || storeIds.length === 0) return result;
 
+  const osorio = await loadOsorioScope(supabase);
   const [{ data: configs }, { data: submissions }] = await Promise.all([
     supabase.from("store_delivery_days").select("store_id, weekday").in("store_id", storeIds),
     supabase.rpc("day_send_history", { p_store_ids: storeIds, p_dates: dates }),
@@ -70,7 +72,6 @@ export async function loadDaySendHistory(
 
   const missingPairs: { storeId: string; date: string }[] = [];
   for (const date of dates) {
-    const deadlineMs = sendDeadlineForDelivery(date).getTime();
     const weekday = weekdayOfISODate(date);
     const expected = new Set<string>();
     for (const [storeId, days] of weekdaysByStore) if (days.has(weekday)) expected.add(storeId);
@@ -83,6 +84,8 @@ export async function loadDaySendHistory(
     const sent: DaySendStore[] = [];
     const missing: DayMissingStore[] = [];
     for (const storeId of expected) {
+      // cada fábrica tem o seu calendário (o Osório fecha no fim de semana)
+      const deadlineMs = sendDeadlineForDelivery(date, ruleForStore(osorio, storeId)).getTime();
       const entries = rowsByKey.get(`${storeId}:${date}`) ?? [];
       const decisions = new Map(entries.filter((e) => e.refused).map((e) => [e.report.id, "kept"]));
       const classified = classifyCycleReports(entries.map((e) => e.report), deadlineMs, decisions);

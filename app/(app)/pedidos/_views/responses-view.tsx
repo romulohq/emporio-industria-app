@@ -124,6 +124,7 @@ export async function ResponsesView({
           items: session.items,
         }))}
         canDelete={profile.is_admin}
+        separating={!ctx.bySector}
       />
     </div>
   );

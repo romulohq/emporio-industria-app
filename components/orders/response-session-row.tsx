@@ -19,7 +19,7 @@ export type ResponseItem = {
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Imprime um envio (loja, data e os produtos com quantidade informada, mínimo e a produzir) num documento à parte. */
-function printSession(storeName: string, createdAt: string, items: ResponseItem[]) {
+function printSession(storeName: string, createdAt: string, items: ResponseItem[], separating: boolean) {
   const lines = items
     .map((i) => {
       const produce = i.toProduce === null ? "—" : `${i.toProduce} ${i.unit}`;
@@ -33,7 +33,7 @@ function printSession(storeName: string, createdAt: string, items: ResponseItem[
     table{width:100%;border-collapse:collapse}th{text-align:left;font-size:10px;text-transform:uppercase;color:#737373;border-bottom:2px solid #171717;padding:4px 2px}
     td{padding:4px 2px;border-bottom:1px solid #e5e5e5}.q{text-align:right;white-space:nowrap}th.q{text-align:right}
   </style></head><body><h1>${esc(storeName)}</h1><p class="d">Envio de ${esc(createdAt)} · ${items.length} ${items.length === 1 ? "produto" : "produtos"}</p>
-  <table><thead><tr><th>Setor</th><th>Produto</th><th class="q">Qtd. informada</th><th class="q">Estoque mínimo</th><th class="q">A produzir</th></tr></thead><tbody>${lines}</tbody></table></body></html>`;
+  <table><thead><tr><th>Setor</th><th>Produto</th><th class="q">Qtd. informada</th><th class="q">Estoque mínimo</th><th class="q">${separating ? "A separar" : "A produzir"}</th></tr></thead><tbody>${lines}</tbody></table></body></html>`;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
@@ -61,6 +61,7 @@ export function ResponseSessionRow({
   onDelete,
   busy,
   canDelete = true,
+  separating = false,
 }: {
   storeName: string;
   createdAt: string;
@@ -70,6 +71,8 @@ export function ResponseSessionRow({
   onDelete: () => void;
   busy: boolean;
   canDelete?: boolean;
+  /** Osório: "a separar" no lugar de "a produzir" */
+  separating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -103,7 +106,7 @@ export function ResponseSessionRow({
           </button>
           <button
             type="button"
-            onClick={() => printSession(storeName, createdAt, items)}
+            onClick={() => printSession(storeName, createdAt, items, separating)}
             aria-label={`Imprimir envio de ${storeName} em ${createdAt}`}
             title="Imprimir este envio"
             className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-md align-middle text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
@@ -135,7 +138,7 @@ export function ResponseSessionRow({
                   <th className="py-1 pr-4">Produto</th>
                   <th className="py-1 pr-4">Qtd. informada</th>
                   <th className="py-1 pr-4">Estoque mínimo</th>
-                  <th className="py-1 pr-4">A produzir</th>
+                  <th className="py-1 pr-4">{separating ? "A separar" : "A produzir"}</th>
                 </tr>
               </thead>
               <tbody>

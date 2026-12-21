@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAreaAccess } from "@/lib/auth/get-session";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { loadOsorioScope } from "@/lib/orders/osorio-scope";
 import { StoreDeliverySchedule } from "@/components/admin/store-delivery-schedule";
 import type { DeliveryRoute, Store, StoreDeliveryDay } from "@/lib/types/database.types";
 
@@ -33,6 +35,7 @@ export default async function LojaPrazosPage({ params }: { params: Promise<{ id:
         storeId={id}
         routeName={(route as DeliveryRoute | null)?.name ?? "—"}
         initialEntries={(entries ?? []) as StoreDeliveryDay[]}
+        osorio={(await loadOsorioScope(createAdminClient())).storeIds.has(id)}
       />
     </div>
   );

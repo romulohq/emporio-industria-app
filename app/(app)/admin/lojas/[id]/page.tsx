@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { StoreForm } from "@/components/admin/store-form";
 import { StoreDeliverySchedule } from "@/components/admin/store-delivery-schedule";
 import { updateStore } from "@/app/(app)/admin/lojas/actions";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { loadOsorioScope } from "@/lib/orders/osorio-scope";
 import type { DeliveryRoute, Store, StoreDeliveryDay } from "@/lib/types/database.types";
 
 export default async function EditarLojaPage({ params }: { params: Promise<{ id: string }> }) {
@@ -34,6 +36,7 @@ export default async function EditarLojaPage({ params }: { params: Promise<{ id:
           storeId={id}
           routeName={routesById[(store as Store).route_id]?.name ?? "—"}
           initialEntries={(deliveryDays ?? []) as StoreDeliveryDay[]}
+          osorio={(await loadOsorioScope(createAdminClient())).storeIds.has(id)}
         />
       </div>
     </div>

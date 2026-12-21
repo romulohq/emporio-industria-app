@@ -14,9 +14,13 @@ export async function GET(request: Request) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 
+  // cada fábrica tem o seu calendário: Rui produz a entrega de segunda no sábado; o Osório (fechado no fim de semana)
+  // separa a entrega de segunda na própria segunda de manhã
   const results = [];
-  for (const deliveryDate of deliveryDatesProducedOn(fortalezaDateISO())) {
-    results.push({ deliveryDate, ...(await generateDayOrders(deliveryDate)) });
+  for (const unit of ["rui", "osorio"] as const) {
+    for (const deliveryDate of deliveryDatesProducedOn(fortalezaDateISO(), unit)) {
+      results.push({ unit, deliveryDate, ...(await generateDayOrders(deliveryDate, unit)) });
+    }
   }
   return NextResponse.json({ ok: true, results });
 }

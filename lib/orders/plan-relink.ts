@@ -1,5 +1,5 @@
 import { addDaysISO, weekdayOfISODate, zonedInstant } from "@/lib/dates";
-import { nextDeliveryDate, productionDateForDelivery, SEND_DEADLINE_TIME } from "@/lib/delivery-schedule";
+import { nextDeliveryDate, productionDateForDelivery, SEND_DEADLINE_TIME, type ScheduleRule } from "@/lib/delivery-schedule";
 import type { Weekday } from "@/lib/types/database.types";
 
 export type RelinkCandidate = { id: string; delivery_date: string | null; created_at: string };
@@ -18,8 +18,10 @@ export function planRelink(params: {
   currentWeekdays: Weekday[];
   addedWeekdays: Weekday[];
   reports: RelinkCandidate[];
+  /** calendário da fábrica da loja (padrão: Rui Barbosa) */
+  rule?: ScheduleRule;
 }): Map<string, string> {
-  const { todayISO, currentWeekdays, addedWeekdays, reports } = params;
+  const { todayISO, currentWeekdays, addedWeekdays, reports, rule = "rui" } = params;
   const targets = addedWeekdays.map((weekday) => nextDeliveryDate(todayISO, weekday)).sort();
 
   const orphans = reports.filter(
@@ -33,7 +35,7 @@ export function planRelink(params: {
   for (const report of orphans) {
     const target = targets.find((deliveryDate) => {
       const windowStart = zonedInstant(
-        productionDateForDelivery(addDaysISO(deliveryDate, -7)),
+        productionDateForDelivery(addDaysISO(deliveryDate, -7), rule),
         SEND_DEADLINE_TIME
       );
       return report.delivery_date! < deliveryDate && new Date(report.created_at).getTime() > windowStart.getTime();

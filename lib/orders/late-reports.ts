@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendDeadlineForDelivery } from "@/lib/delivery-schedule";
 import { fortalezaDateISO } from "@/lib/dates";
+import { loadOsorioScope, ruleForStore } from "@/lib/orders/osorio-scope";
 import type { Product, Sector, Store, StoreStockReport } from "@/lib/types/database.types";
 
 export type LateReportRow = {
@@ -23,19 +24,25 @@ export type LateReportRow = {
  * decided, for a delivery that's still the current actionable cycle (matches the same
  * `delivery_date > hoje` cutoff as the "Pedidos — por dia" screen — once a delivery date has
  * arrived, that order has moved to Histórico and re-litigating it no longer helps).
+ * Osório: a entrega de hoje ainda está em separação, então o corte é `delivery_date >= hoje`.
  */
 export async function getUndecidedLateReports(scope?: { storeIds: Set<string> }): Promise<LateReportRow[]> {
   // lido pelo servidor: envios e lojas só o admin lê (RLS), e quem tem o menu de Pedidos vê o mesmo que o admin
   const supabase = createAdminClient();
+  const todayISO = fortalezaDateISO();
   const { data: late } = await supabase
     .from("store_stock_reports")
     .select("*")
     .or("late_for_order_id.not.is.null,late_without_order.eq.true")
     .eq("late_acknowledged", false)
-    .gt("delivery_date", fortalezaDateISO())
+    .gte("delivery_date", todayISO)
     .order("created_at", { ascending: false });
 
-  const rows = ((late ?? []) as StoreStockReport[]).filter((r) => !scope || scope.storeIds.has(r.store_id));
+  const osorio = await loadOsorioScope(supabase);
+  const rows = ((late ?? []) as StoreStockReport[])
+    .filter((r) => !scope || scope.storeIds.has(r.store_id))
+    // Rui: a entrega que chegou já foi para o histórico; Osório: a entrega de hoje ainda está em separação
+    .filter((r) => r.delivery_date !== todayISO || osorio.storeIds.has(r.store_id));
   if (rows.length === 0) return [];
 
   const storeIds = [...new Set(rows.map((r) => r.store_id))];
@@ -60,7 +67,7 @@ export async function getUndecidedLateReports(scope?: { storeIds: Set<string> })
     if (!product || !r.delivery_date) continue;
     const sector = sectorsById[product.sector_id];
 
-    const deadline = sendDeadlineForDelivery(r.delivery_date);
+    const deadline = sendDeadlineForDelivery(r.delivery_date, ruleForStore(osorio, r.store_id));
     const minutesLate = Math.max(0, Math.round((new Date(r.created_at).getTime() - deadline.getTime()) / 60000));
 
     result.push({

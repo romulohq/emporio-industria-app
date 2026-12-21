@@ -12,11 +12,15 @@ export function StoreDeliverySchedule({
   storeId,
   routeName,
   initialEntries,
+  osorio = false,
 }: {
   storeId: string;
   routeName: string;
   initialEntries: StoreDeliveryDay[];
+  /** loja da Fábrica Osório: calendário próprio (fechada no fim de semana) e "separação" no lugar de "produção" */
+  osorio?: boolean;
 }) {
+  const rule = osorio ? "osorio" : "rui";
   const router = useRouter();
   const [enabled, setEnabled] = useState<Set<Weekday>>(() => new Set(initialEntries.map((e) => e.weekday)));
   const [saving, setSaving] = useState(false);
@@ -73,7 +77,7 @@ export function StoreDeliverySchedule({
               <tr className="bg-neutral-50 text-left text-xs uppercase text-neutral-500">
                 <th className="border border-neutral-200 px-2 py-1">Entrega</th>
                 <th className="border border-neutral-200 px-2 py-1">Enviar pedido até</th>
-                <th className="border border-neutral-200 px-2 py-1">Produção</th>
+                <th className="border border-neutral-200 px-2 py-1">{osorio ? "Separação" : "Produção"}</th>
               </tr>
             </thead>
             <tbody>
@@ -83,9 +87,9 @@ export function StoreDeliverySchedule({
                     {WEEKDAY_LABELS[w]}
                   </td>
                   <td className="border border-neutral-200 px-2 py-1">
-                    {WEEKDAY_LABELS[sendWeekdayForDelivery(w)]}, {SEND_DEADLINE_TIME}
+                    {WEEKDAY_LABELS[sendWeekdayForDelivery(w, rule)]}, {SEND_DEADLINE_TIME}
                   </td>
-                  <td className="border border-neutral-200 px-2 py-1">{WEEKDAY_LABELS[productionWeekdayForDelivery(w)]}</td>
+                  <td className="border border-neutral-200 px-2 py-1">{WEEKDAY_LABELS[productionWeekdayForDelivery(w, rule)]}</td>
                 </tr>
               ))}
             </tbody>
