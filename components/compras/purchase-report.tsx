@@ -518,7 +518,7 @@ export function PurchaseReport({
       ) : (
         <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
           <div className="md:min-w-[47rem]">
-          <div className={`hidden items-center border-b border-neutral-200 bg-neutral-50/80 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400 md:grid ${GRID.replace("md:grid ", "")}`}>
+          <div className={`hidden items-center border-b border-neutral-200 bg-neutral-50/80 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-600 md:grid ${GRID.replace("md:grid ", "")}`}>
             <span>Item</span>
             <span className="text-right">Mínimo</span>
             <span className="text-right" title="Estoque da última contagem, com o dia em que foi contado">Estoque</span>
@@ -540,7 +540,7 @@ export function PurchaseReport({
                     <button type="button" onClick={() => toggleSection(section.key)} className="flex flex-1 items-center gap-2 text-left" aria-expanded={!closed}>
                       <ChevronRight className={`h-4 w-4 text-neutral-400 transition-transform ${closed ? "" : "rotate-90"}`} />
                       <span className="text-xs font-semibold uppercase tracking-wider text-neutral-500">{section.title}</span>
-                      <span className="text-xs text-neutral-400">· {section.rows.length} {section.rows.length === 1 ? "item" : "itens"}</span>
+                      <span className="text-xs text-neutral-500">· {section.rows.length} {section.rows.length === 1 ? "item" : "itens"}</span>
                       {section.supplier && (section.supplier.contact || section.supplier.phone) && (
                         <span className="hidden text-xs text-neutral-400 sm:inline">
                           · {[section.supplier.contact, section.supplier.phone].filter(Boolean).join(" · ")}
@@ -739,7 +739,7 @@ function ReportItem({
     <div
       className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-neutral-100 px-4 py-1.5 transition-colors last:border-b-0 hover:bg-neutral-50/70 ${GRID} ${
         draft.ordered ? "bg-green-50/40" : ""
-      } ${draft.hidden ? "[&>*:not(:last-child)]:pointer-events-none [&>*:not(:last-child)]:select-none [&>*:not(:last-child)]:opacity-35" : ""}`}
+      } ${draft.hidden ? "[&>*:not(:last-child)]:pointer-events-none [&>*:not(:last-child)]:select-none [&>*:not(:last-child)]:opacity-55" : ""}`}
     >
       <div className={`min-w-0 flex-1 md:flex-none ${marking ? "cursor-pointer select-none" : ""}`} onClick={marking ? onMark : undefined}>
         <div className="flex items-center gap-2">
@@ -754,7 +754,7 @@ function ReportItem({
         </div>
       </div>
 
-      <p className="text-right text-[13px] tabular-nums text-neutral-400" title="Estoque mínimo">
+      <p className="text-right text-[13px] tabular-nums text-neutral-600" title="Estoque mínimo">
         <span className="mr-1 text-xs md:hidden">mín.</span>
         {fmt(row.min)}
         <span className="ml-0.5 text-[11px]">{row.unit}</span>
@@ -762,14 +762,14 @@ function ReportItem({
 
       <p className="flex items-baseline justify-end gap-1.5 text-right" title={row.stockDate ? `Última contagem: ${dayLabel(row.stockDate)}` : "Sem contagem"}>
         {row.stock === null ? (
-          <span className="text-sm text-neutral-300">—</span>
+          <span className="text-sm text-neutral-500">—</span>
         ) : (
           <>
             <span className={`text-[13px] font-semibold tabular-nums ${level === "low" ? "text-red-600" : level === "warn" ? "text-amber-700" : "text-neutral-800"}`}>
               {fmt(row.stock)}
-              <span className="ml-0.5 text-[11px] font-normal text-neutral-400">{row.unit}</span>
+              <span className="ml-0.5 text-[11px] font-normal text-neutral-600">{row.unit}</span>
             </span>
-            {row.stockDate && <span className="text-[10px] tabular-nums text-neutral-300">{dayLabel(row.stockDate)}</span>}
+            {row.stockDate && <span className="text-[10px] tabular-nums text-neutral-500">{dayLabel(row.stockDate)}</span>}
           </>
         )}
       </p>
@@ -786,7 +786,7 @@ function ReportItem({
           }}
           aria-label={`Medida de ${row.name}`}
           disabled={draft.hidden}
-          className="h-8 w-11 shrink-0 rounded-md border border-neutral-200 bg-white px-1 text-center text-base text-neutral-500 focus:border-orange-500 focus:outline-none sm:text-xs"
+          className="h-8 w-11 shrink-0 rounded-md border border-neutral-200 bg-white px-1 text-center text-base text-neutral-700 focus:border-orange-500 focus:outline-none sm:text-xs"
         />
       </div>
 
@@ -795,7 +795,7 @@ function ReportItem({
         onChange={(e) => onChange({ supplierId: e.target.value || null })}
         aria-label={`Fornecedor de ${row.name}`}
         disabled={draft.hidden}
-        className={`h-8 w-full min-w-0 rounded-md border px-1.5 text-base sm:text-[13px] ${draft.supplierId ? "border-neutral-200 bg-white text-neutral-900" : "border-dashed border-neutral-300 bg-neutral-50 text-neutral-400"}`}
+        className={`h-8 w-full min-w-0 rounded-md border px-1.5 text-base sm:text-[13px] ${draft.supplierId ? "border-neutral-200 bg-white text-neutral-900" : "border-dashed border-neutral-400 bg-neutral-50 text-neutral-600"}`}
       >
         <option value="">Fornecedor…</option>
         {mine.length > 0 && (
@@ -820,7 +820,7 @@ function ReportItem({
         title="Prazo de entrega em dias, contado desde o dia do pedido (ex.: pedido na segunda, 3 dias = até quarta, 23:59)"
         className="relative flex h-8 w-full items-center gap-1 rounded-md border border-neutral-200 bg-white px-1.5 text-neutral-600 focus-within:ring-2 focus-within:ring-orange-300"
       >
-        <CalendarClock className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden />
+        <CalendarClock className="h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden />
         <select
           value={draft.leadDays}
           onChange={(e) => onChange({ leadDays: Number(e.target.value) })}
@@ -834,7 +834,7 @@ function ReportItem({
             </option>
           ))}
         </select>
-        <ChevronDown className="h-3 w-3 shrink-0 text-neutral-300" aria-hidden />
+        <ChevronDown className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden />
       </label>
 
       <div className="ml-auto flex items-center justify-end gap-0.5">
@@ -842,7 +842,7 @@ function ReportItem({
           type="button"
           onClick={() => onChange({ hidden: !draft.hidden })}
           title={draft.hidden ? "Item oculto — clique para mostrar de novo" : "Ocultar"}
-          className="rounded-md p-1 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600"
+          className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
         >
           {draft.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         </button>
@@ -963,7 +963,7 @@ function QuantityInput({ value, placeholder, onCommit, label, disabled }: { valu
       onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
       aria-label={label}
       disabled={disabled}
-      className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-right text-base tabular-nums placeholder:text-neutral-300 focus:border-orange-500 focus:outline-none sm:text-[13px]"
+      className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-right text-base tabular-nums placeholder:font-medium placeholder:text-neutral-500 focus:border-orange-500 focus:outline-none sm:text-[13px]"
     />
   );
 }

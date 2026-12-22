@@ -5,6 +5,7 @@ import { formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS, formatDateTime } from "@/lib/format/labels";
 import { firstName } from "@/lib/compras/order";
 import { groupBySupplier, STATUS_LABEL } from "@/lib/compras/purchases";
+import { DeleteBatchButton } from "@/components/compras/delete-batch-button";
 import type { PurchaseBatch, PurchaseItem, PurchaseStatus } from "@/lib/types/database.types";
 
 const MAX_BATCHES = 40;
@@ -77,6 +78,11 @@ export default async function HistoricoPedidosPage() {
                   </span>
                 </span>
               </span>
+              <DeleteBatchButton
+                batchId={batch.id}
+                label={`compra de ${WEEKDAY_LABELS[weekdayOfISODate(batch.purchase_date)]}, ${formatBrDate(batch.purchase_date)}`}
+                itemCount={list.length}
+              />
               <ChevronRight className="h-5 w-5 shrink-0 text-neutral-400 transition-transform group-open:rotate-90" />
             </summary>
 
