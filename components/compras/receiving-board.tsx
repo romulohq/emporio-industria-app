@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
 import { AlertTriangle, ArrowUpDown, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
+import { formatDateTime } from "@/lib/format/labels";
 import type { PurchaseStatus } from "@/lib/types/database.types";
 
 export type SupplierInfo = { id: string; contact: string; phone: string };
@@ -18,6 +19,10 @@ const qtyLabel = (q: number | null, unit: string | null) => (q === null ? "—" 
 
 /** "main" = lista principal: tudo o que ainda não foi recebido (o que chega some daqui e passa a aparecer só em "Recebidos"). */
 type Filter = "main" | "aguardando" | "late" | "faltou" | "recebido";
+
+/** Os quatro cards do topo: clicar em um abre a lista dos itens que ele está contando. */
+type CardKey = "recebido" | "aguardando" | "faltou" | "late";
+const CARD_TITLE: Record<CardKey, string> = { recebido: "Recebidos", aguardando: "Aguardando", faltou: "Itens em falta", late: "Atrasos" };
 
 const STATUS_STYLE: Record<PurchaseStatus, string> = {
   aguardando: "border-neutral-300 bg-neutral-100 text-neutral-600",
@@ -42,12 +47,17 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ReceivingItem | null>(null);
+  const [openCard, setOpenCard] = useState<CardKey | null>(null);
 
   const infoOf = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
   const stats = useMemo(() => receivingStats(local, today), [local, today]);
   // a porcentagem é do pedido atual: só volta a zero quando começa um novo pedido no Relatório de compras
   const order = useMemo(() => receivingStats(local.filter((i) => i.currentOrder), today), [local, today]);
   const orderPercent = order.total === 0 ? 0 : Math.floor((order.recebido / order.total) * 100);
+
+  // os mesmos itens que o número de cada card conta
+  const cardItems = (card: CardKey) =>
+    local.filter((i) => (card === "late" ? isLate(i, today) : card === "recebido" ? i.status === "recebido" && i.currentOrder : i.status === card));
 
   const needle = fold(query.trim());
   const visible = useMemo(
@@ -117,9 +127,10 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
     <div className="space-y-4">
       {/* monitor: cards pequenos no mesmo estilo da Produtividade (ícone suave, rótulo discreto, número em destaque) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Recebidos" value={order.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={`${orderPercent}% do pedido`} />
-        <Kpi label="Aguardando" value={stats.aguardando} tone="orange" icon={<Truck className="h-[18px] w-[18px]" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
+        <Kpi onClick={() => setOpenCard("recebido")} label="Recebidos" value={order.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={`${orderPercent}% do pedido`} />
+        <Kpi onClick={() => setOpenCard("aguardando")} label="Aguardando" value={stats.aguardando} tone="orange" icon={<Truck className="h-[18px] w-[18px]" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
         <Kpi
+          onClick={() => setOpenCard("faltou")}
           label="Itens em falta"
           value={stats.faltou}
           tone="red"
@@ -128,6 +139,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
           hint={stats.faltou === 1 ? "item não chegou" : "itens não chegaram"}
         />
         <Kpi
+          onClick={() => setOpenCard("late")}
           label="Atrasos"
           value={stats.late}
           tone="red"
@@ -324,6 +336,8 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         </div>
       )}
 
+      {openCard && <CardList title={CARD_TITLE[openCard]} items={cardItems(openCard)} today={today} onClose={() => setOpenCard(null)} />}
+
       {editing && (
         <ItemModal
           key={editing.id}
@@ -390,7 +404,9 @@ function Kpi({
   icon,
   tone,
   alert,
+  onClick,
 }: {
+  onClick: () => void;
   label: string;
   value: number;
   hint: string;
@@ -400,7 +416,8 @@ function Kpi({
   alert?: boolean;
 }) {
   return (
-    <Card>
+    <div className="relative">
+    <Card className="h-full">
       <div className="flex items-center gap-3 px-4 py-3">
         <CardIcon tone={tone}>{icon}</CardIcon>
         <div className="min-w-0">
@@ -410,6 +427,72 @@ function Kpi({
         </div>
       </div>
     </Card>
+    <button type="button" onClick={onClick} aria-label={`Ver a lista: ${label}`} title="Ver os itens" className="absolute inset-0 rounded-2xl transition-colors hover:bg-neutral-900/[0.03] focus-visible:ring-2 focus-visible:ring-orange-400" />
+    </div>
+  );
+}
+
+/** Lista dos itens de um card, por fornecedor. */
+function CardList({ title, items, today, onClose }: { title: string; items: ReceivingItem[]; today: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const detail = (i: ReceivingItem) => {
+    if (i.status === "recebido") return i.receivedAt ? `recebido em ${formatDateTime(i.receivedAt)}` : "recebido";
+    if (i.status === "faltou") return "não chegou";
+    const late = daysLate(i, today);
+    return late > 0 ? `${late} ${late === 1 ? "dia" : "dias"} de atraso · previsto ${dayLabel(dueDate(i))}` : `previsto ${dayLabel(dueDate(i))}`;
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-5 py-3">
+          <h3 className="text-lg font-semibold text-neutral-900">
+            {title} <span className="tabular-nums text-neutral-400">{items.length}</span>
+          </h3>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100" aria-label="Fechar">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {items.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-neutral-500">Nada aqui</p>
+        ) : (
+          <div className="overflow-y-auto">
+            {groupBySupplier(items).map((g) => (
+              <section key={g.supplierId ?? g.supplierName}>
+                <h4 className="bg-neutral-100 px-5 py-1 text-xs font-bold uppercase tracking-wide text-neutral-700">{g.supplierName}</h4>
+                <ul>
+                  {g.items.map((i) => {
+                    const diff = receivedDifference(i);
+                    return (
+                      <li key={i.id} className="flex items-baseline justify-between gap-3 border-b border-neutral-100 px-5 py-1.5 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-medium text-neutral-900">{i.name}</p>
+                          <p className={`text-xs ${daysLate(i, today) > 0 ? "font-semibold text-red-600" : "text-neutral-500"}`}>
+                            {detail(i)}
+                            {i.note ? ` · ${i.note}` : ""}
+                          </p>
+                          {diff && (
+                            <p className="text-xs font-semibold text-amber-800">
+                              veio {qtyLabel(diff.received, i.unit)} (pedido original {qtyLabel(diff.original, i.unit)})
+                            </p>
+                          )}
+                        </div>
+                        <p className="shrink-0 tabular-nums text-neutral-700">{qtyLabel(i.quantity, i.unit)}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
