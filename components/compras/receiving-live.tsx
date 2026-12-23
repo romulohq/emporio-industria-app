@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 const POLL_SECONDS = 10;
 
 /** Mantém o Recebimento em dia: atualiza na hora quando alguém muda um item (Supabase Realtime) e, por garantia, a cada poucos segundos. */
-export function ReceivingLive() {
+export function ReceivingLive({ table = "purchase_items" }: { table?: "purchase_items" | "hortifruti_order_items" }) {
   const router = useRouter();
   useEffect(() => {
     const supabase = createClient();
@@ -17,8 +17,8 @@ export function ReceivingLive() {
       timer = setTimeout(() => router.refresh(), 400);
     };
     const channel = supabase
-      .channel("recebimento-ao-vivo")
-      .on("postgres_changes", { event: "*", schema: "public", table: "purchase_items" }, refresh)
+      .channel(`recebimento-ao-vivo-${table}`)
+      .on("postgres_changes", { event: "*", schema: "public", table }, refresh)
       .subscribe();
     const poll = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
@@ -33,6 +33,6 @@ export function ReceivingLive() {
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [router, table]);
   return null;
 }

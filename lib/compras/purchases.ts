@@ -23,7 +23,33 @@ export type ReceivingItem = {
   receivedQuantity: number | null;
   receivedAt: string | null;
   note: string | null;
+  /** faz parte do pedido atual (comprado desde o último "Novo pedido"): é dele a porcentagem do Recebimento */
+  currentOrder?: boolean;
+  /** a quantidade do pedido foi alterada depois de finalizado */
+  quantityChanged?: boolean;
+  /** o que tinha sido pedido antes da alteração */
+  originalQuantity?: number | null;
 };
+
+type QuantityFields = Pick<ReceivingItem, "quantity" | "quantityChanged" | "originalQuantity">;
+
+/** Como o item fica com a nova quantidade: guarda o pedido original, e voltar a ele desfaz a marca (igual ao banco). */
+export function withNewQuantity<T extends QuantityFields>(item: T, quantity: number | null): T {
+  if (quantity === item.quantity) return item;
+  if (!item.quantityChanged) return { ...item, quantity, quantityChanged: true, originalQuantity: item.quantity };
+  if (quantity === (item.originalQuantity ?? null)) return { ...item, quantity, quantityChanged: false, originalQuantity: null };
+  return { ...item, quantity };
+}
+
+/** Recebido com quantidade diferente do pedido original: o que veio e o que tinha sido pedido (null quando bate). */
+export function receivedDifference(item: QuantityFields & Pick<ReceivingItem, "status" | "receivedQuantity">): { received: number; original: number } | null {
+  if (item.status !== "recebido") return null;
+  const received = item.receivedQuantity ?? item.quantity;
+  // pedido que começou sem quantidade: a referência é a quantidade atual
+  const original = (item.quantityChanged ? item.originalQuantity : null) ?? item.quantity;
+  if (received === null || original === null || received === original) return null;
+  return { received, original };
+}
 
 /** Dia em que o item deveria ter chegado: a previsão, ou o dia da compra quando não há previsão. */
 export function dueDate(item: Pick<ReceivingItem, "expectedDate" | "purchaseDate">): string {

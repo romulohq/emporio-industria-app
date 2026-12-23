@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
-import { AlertTriangle, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
-import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivingStats, type ReceivingItem } from "@/lib/compras/purchases";
+import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
 import type { PurchaseStatus } from "@/lib/types/database.types";
 
@@ -45,6 +45,9 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
 
   const infoOf = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
   const stats = useMemo(() => receivingStats(local, today), [local, today]);
+  // a porcentagem é do pedido atual: só volta a zero quando começa um novo pedido no Relatório de compras
+  const order = useMemo(() => receivingStats(local.filter((i) => i.currentOrder), today), [local, today]);
+  const orderPercent = order.total === 0 ? 0 : Math.floor((order.recebido / order.total) * 100);
 
   const needle = fold(query.trim());
   const visible = useMemo(
@@ -114,7 +117,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
     <div className="space-y-4">
       {/* monitor: cards pequenos no mesmo estilo da Produtividade (ícone suave, rótulo discreto, número em destaque) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Recebidos" value={stats.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={stats.receivedRatio === null ? "—" : `${Math.round(stats.receivedRatio * 100)}% do total`} />
+        <Kpi label="Recebidos" value={order.recebido} tone="green" icon={<PackageCheck className="h-[18px] w-[18px]" />} hint={`${orderPercent}% do pedido`} />
         <Kpi label="Aguardando" value={stats.aguardando} tone="orange" icon={<Truck className="h-[18px] w-[18px]" />} hint={stats.dueToday > 0 ? `${stats.dueToday} chega${stats.dueToday > 1 ? "m" : ""} hoje` : "no prazo"} />
         <Kpi
           label="Itens em falta"
@@ -134,30 +137,36 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         />
       </div>
 
-      {stats.total > 0 && (
-        <div>
-          {/* só a porcentagem do que já chegou; o que falta receber é o resto da barra */}
-          <div
-            className="h-2.5 overflow-hidden rounded-full bg-neutral-100"
-            role="progressbar"
-            aria-label="Itens já recebidos"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round((stats.recebido / stats.total) * 100)}
-          >
-            <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(stats.recebido / stats.total) * 100}%` }} />
-          </div>
-          <p className="mt-1.5 text-xs text-neutral-500">
-            <span className="font-semibold tabular-nums text-neutral-700">{Math.round((stats.recebido / stats.total) * 100)}%</span> recebido · {stats.recebido} de {stats.total} itens
-            {stats.aguardando > 0 && (
-              <>
-                {" "}
-                · faltam receber <span className="font-semibold tabular-nums text-neutral-700">{stats.aguardando}</span>
-              </>
-            )}
-          </p>
+      <div>
+        {/* só a porcentagem do que já chegou; o que falta receber é o resto da barra */}
+        <div
+          className="h-2.5 overflow-hidden rounded-full bg-neutral-200"
+          role="progressbar"
+          aria-label="Itens já recebidos"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={orderPercent}
+        >
+          <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${orderPercent}%` }} />
         </div>
-      )}
+        <p className="mt-1.5 text-xs text-neutral-600">
+          <span className="font-semibold tabular-nums text-neutral-800">{orderPercent}%</span> recebido
+          {order.total === 0 ? (
+            <> · {date ? "nenhuma compra nesta data" : "o pedido novo ainda não foi finalizado"}</>
+          ) : (
+            <>
+              {" "}
+              · {order.recebido} de {order.total} itens {date ? "desta data" : "do pedido atual"}
+              {order.aguardando > 0 && (
+                <>
+                  {" "}
+                  · faltam receber <span className="font-semibold tabular-nums text-neutral-800">{order.aguardando}</span>
+                </>
+              )}
+            </>
+          )}
+        </p>
+      </div>
 
       {/* filtros */}
       <div className="flex flex-wrap items-center gap-2">
@@ -240,6 +249,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                 <ul>
                   {g.items.map((i) => {
                     const late = daysLate(i, today);
+                    const diff = receivedDifference(i);
                     return (
                       <li
                         key={i.id}
@@ -250,8 +260,11 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             {i.name}
                           </p>
                           <p className="flex shrink-0 items-center gap-x-2 text-[11px] leading-5 text-neutral-500">
-                            {i.status === "recebido" && i.receivedQuantity !== null && i.receivedQuantity !== i.quantity && (
-                              <span className="font-medium text-amber-700">chegou {qtyLabel(i.receivedQuantity, i.unit)}</span>
+                            {diff && (
+                              <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 font-semibold text-amber-800" title="Veio uma quantidade diferente do pedido original">
+                                <AlertTriangle className="h-3 w-3" />
+                                veio {qtyLabel(diff.received, i.unit)} (pedido original {qtyLabel(diff.original, i.unit)})
+                              </span>
                             )}
                             {i.status === "aguardando" && (
                               <span className={late > 0 ? "font-semibold text-red-600" : ""}>
@@ -261,6 +274,17 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                           </p>
                         </div>
                         <p className="text-[13px] tabular-nums max-md:order-2 md:text-right" title="Quantidade pedida">
+                          {i.quantityChanged && (
+                            <button
+                              type="button"
+                              onClick={() => setEditing(i)}
+                              title={`Quantidade alterada. Pedido original: ${qtyLabel(i.originalQuantity ?? null, i.unit)}`}
+                              aria-label={`Quantidade alterada de ${i.name}. Pedido original: ${qtyLabel(i.originalQuantity ?? null, i.unit)}`}
+                              className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded bg-amber-100 align-[-3px] text-amber-800 hover:bg-amber-200"
+                            >
+                              <ArrowUpDown className="h-3 w-3" />
+                            </button>
+                          )}
                           {i.quantity === null ? (
                             <span className="text-xs text-neutral-400">sem quantidade</span>
                           ) : (
@@ -287,7 +311,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             </option>
                           ))}
                         </select>
-                        <button type="button" onClick={() => setEditing(i)} title="Detalhes: quantidade recebida e previsão" className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
+                        <button type="button" onClick={() => setEditing(i)} title="Editar: quantidade do pedido, quantidade recebida e previsão" className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                       </li>
@@ -389,9 +413,10 @@ function Kpi({
   );
 }
 
-/** Detalhes de um item: situação (menu suspenso), quantidade que chegou, nova previsão e observação. */
+/** Edição de um item: quantidade do pedido, situação (menu suspenso), quantidade que chegou, nova previsão e observação. */
 function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: () => void; onSaved: (next: ReceivingItem) => void }) {
   const [status, setStatus] = useState<PurchaseStatus>(item.status);
+  const [ordered, setOrdered] = useState(item.quantity === null ? "" : String(item.quantity).replace(".", ","));
   const [qty, setQty] = useState(item.receivedQuantity === null ? "" : String(item.receivedQuantity).replace(".", ","));
   const [expected, setExpected] = useState(item.expectedDate ?? "");
   const [note, setNote] = useState(item.note ?? "");
@@ -404,11 +429,19 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
       setError("Quantidade recebida inválida.");
       return;
     }
+    const newQuantity = ordered.trim() === "" ? null : parseQuantity(ordered);
+    if (newQuantity === null && (ordered.trim() !== "" || item.quantity !== null)) {
+      setError("Informe a quantidade do pedido.");
+      return;
+    }
     setSaving(true);
     setError(null);
+    // só manda a situação quando ela mudou: mexer na quantidade de um item já recebido não troca o dia do recebimento
+    const statusChanged = status !== item.status;
     const result = await updateReceivingItem({
       id: item.id,
-      status,
+      ...(statusChanged ? { status } : {}),
+      ...(newQuantity !== null && newQuantity !== item.quantity ? { quantity: newQuantity } : {}),
       received_quantity: received,
       expected_date: expected || null,
       note: note.trim() || null,
@@ -419,12 +452,12 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
       return;
     }
     onSaved({
-      ...item,
+      ...withNewQuantity(item, newQuantity),
       status,
       receivedQuantity: received,
       expectedDate: expected || null,
       note: note.trim() || null,
-      receivedAt: status === "aguardando" ? null : (item.receivedAt ?? new Date().toISOString()),
+      receivedAt: status === "aguardando" ? null : statusChanged ? new Date().toISOString() : item.receivedAt,
     });
   }
 
@@ -436,6 +469,7 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
             <h3 className="text-lg font-semibold text-neutral-900">{item.name}</h3>
             <p className="text-sm text-neutral-500">
               {item.supplierName} · pedido de {qtyLabel(item.quantity, item.unit)}
+              {item.quantityChanged && <span className="font-medium text-amber-700"> · pedido original {qtyLabel(item.originalQuantity ?? null, item.unit)}</span>}
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100" aria-label="Fechar">
@@ -444,6 +478,16 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
         </div>
 
         <div className="mt-4 space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-neutral-700">Quantidade do pedido {item.unit ? `(${item.unit})` : ""}</span>
+            <input
+              inputMode="decimal"
+              value={ordered}
+              onChange={(e) => setOrdered(e.target.value)}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base tabular-nums sm:text-sm"
+            />
+            <span className="mt-1 block text-xs text-neutral-500">Se mudar, o item fica marcado como alterado e o pedido original continua guardado.</span>
+          </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-neutral-700">Situação</span>
             <select value={status} onChange={(e) => setStatus(e.target.value as PurchaseStatus)} className={`w-full rounded-lg border px-3 py-2 text-base font-medium sm:text-sm ${STATUS_STYLE[status]}`}>
@@ -461,7 +505,7 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
                 inputMode="decimal"
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
-                placeholder={item.quantity !== null ? `${fmt(item.quantity)} (igual ao pedido)` : "Opcional"}
+                placeholder={ordered.trim() !== "" ? `${ordered.trim()} (igual ao pedido)` : "Opcional"}
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base tabular-nums sm:text-sm"
               />
             </label>

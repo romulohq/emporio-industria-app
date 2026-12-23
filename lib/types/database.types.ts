@@ -361,6 +361,18 @@ export type HortifrutiCount = {
   updated_at: string;
 };
 
+export type HortifrutiMin = { raw_material_id: string; min_quantity: number; updated_at: string };
+
+export type HortifrutiOrderItem = {
+  order_date: string;
+  raw_material_id: string;
+  ordered_quantity: number | null;
+  received_quantity: number | null;
+  received_at: string | null;
+  received_by: string | null;
+  updated_at: string;
+};
+
 export type StockMaterial = {
   id: string;
   name: string;
@@ -483,6 +495,9 @@ export type PurchaseItem = {
   supplier_id: string | null;
   supplier_name: string;
   quantity: number | null;
+  /** o que tinha sido pedido antes de a quantidade ser alterada (vale quando quantity_changed_at está preenchido) */
+  original_quantity: number | null;
+  quantity_changed_at: string | null;
   unit: string | null;
   position: number;
   expected_date: string | null;
@@ -694,6 +709,18 @@ export type Database = {
         Row: HortifrutiCount;
         Insert: Partial<HortifrutiCount>;
         Update: Partial<HortifrutiCount>;
+        Relationships: Relationship[];
+      };
+      hortifruti_mins: {
+        Row: HortifrutiMin;
+        Insert: Partial<HortifrutiMin>;
+        Update: Partial<HortifrutiMin>;
+        Relationships: Relationship[];
+      };
+      hortifruti_order_items: {
+        Row: HortifrutiOrderItem;
+        Insert: Partial<HortifrutiOrderItem>;
+        Update: Partial<HortifrutiOrderItem>;
         Relationships: Relationship[];
       };
       app_settings: {

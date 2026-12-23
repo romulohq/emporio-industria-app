@@ -1,10 +1,10 @@
-import { ChevronRight } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, ChevronRight } from "lucide-react";
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS, formatDateTime } from "@/lib/format/labels";
 import { firstName } from "@/lib/compras/order";
-import { groupBySupplier, STATUS_LABEL } from "@/lib/compras/purchases";
+import { groupBySupplier, receivedDifference, STATUS_LABEL } from "@/lib/compras/purchases";
 import { DeleteBatchButton } from "@/components/compras/delete-batch-button";
 import type { PurchaseBatch, PurchaseItem, PurchaseStatus } from "@/lib/types/database.types";
 
@@ -97,10 +97,30 @@ export default async function HistoricoPedidosPage() {
                     {g.supplierName} <span className="text-xs font-normal text-neutral-500">· {g.items.length} {g.items.length === 1 ? "item" : "itens"}</span>
                   </h3>
                   <ul className="divide-y divide-neutral-100">
-                    {g.items.map((i) => (
+                    {g.items.map((i) => {
+                      const changed = !!i.quantity_changed_at;
+                      const original = i.original_quantity === null || i.original_quantity === undefined ? null : Number(i.original_quantity);
+                      const diff = receivedDifference({
+                        status: i.status,
+                        quantity: i.quantity === null ? null : Number(i.quantity),
+                        receivedQuantity: i.received_quantity === null ? null : Number(i.received_quantity),
+                        quantityChanged: changed,
+                        originalQuantity: original,
+                      });
+                      return (
                       <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-1.5 text-sm">
                         <span className="min-w-0 flex-1 basis-48 truncate font-medium text-neutral-900">{i.name}</span>
-                        <span className="w-24 shrink-0 text-right tabular-nums text-neutral-700">{i.quantity !== null ? `${fmt(Number(i.quantity))} ${i.unit ?? ""}` : "—"}</span>
+                        <span className="flex w-24 shrink-0 items-center justify-end gap-1 tabular-nums text-neutral-700">
+                          {changed && (
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-amber-100 text-amber-800"
+                              title={`Quantidade alterada. Pedido original: ${original !== null ? `${fmt(original)} ${i.unit ?? ""}` : "sem quantidade"}`}
+                            >
+                              <ArrowUpDown className="h-3 w-3" />
+                            </span>
+                          )}
+                          {i.quantity !== null ? `${fmt(Number(i.quantity))} ${i.unit ?? ""}` : "—"}
+                        </span>
                         <span className={`w-24 shrink-0 rounded-full px-2 py-px text-center text-[11px] font-semibold ${STATUS_STYLE[i.status]}`}>{STATUS_LABEL[i.status]}</span>
                         <span className="min-w-0 flex-1 basis-56 text-xs text-neutral-500">
                           {i.status === "recebido" && i.received_at
@@ -109,9 +129,16 @@ export default async function HistoricoPedidosPage() {
                               ? `Previsto para ${dayLabel(i.expected_date)}`
                               : ""}
                           {i.note ? ` · ${i.note}` : ""}
+                          {diff && (
+                            <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 font-semibold text-amber-800">
+                              <AlertTriangle className="h-3 w-3" />
+                              veio {fmt(diff.received)} {i.unit ?? ""} (pedido original {fmt(diff.original)} {i.unit ?? ""})
+                            </span>
+                          )}
                         </span>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 </section>
               ))}

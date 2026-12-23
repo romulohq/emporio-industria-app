@@ -14,7 +14,7 @@ export default async function ContagemHortifrutPage({ searchParams }: { searchPa
   const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today;
   const supabase = await createClient();
 
-  const [materials, { data: dayCounts }, latest, { data: setting }] = await Promise.all([
+  const [materials, { data: dayCounts }, latest, { data: setting }, { data: mins }] = await Promise.all([
     loadHortifrutiMaterials(supabase),
     supabase.from("hortifruti_counts").select("*").eq("count_date", date),
     loadLatestCounts(supabase, today),
@@ -22,6 +22,7 @@ export default async function ContagemHortifrutPage({ searchParams }: { searchPa
     profile.is_admin
       ? supabase.from("app_settings").select("value").eq("key", "hortifruti_count_token").maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase.from("hortifruti_mins").select("raw_material_id, min_quantity"),
   ]);
 
   // the public link is fixed: it is created the first time an administrator opens this screen and kept
@@ -32,7 +33,9 @@ export default async function ContagemHortifrutPage({ searchParams }: { searchPa
   }
 
   const countByMaterial = new Map(((dayCounts ?? []) as HortifrutiCount[]).map((c) => [c.raw_material_id, Number(c.quantity)]));
+  const minByMaterial = new Map((mins ?? []).map((m) => [m.raw_material_id as string, Number(m.min_quantity)]));
   const rows: CountRow[] = materials.map((m) => ({
+    min: minByMaterial.get(m.id) ?? null,
     id: m.id,
     name: m.name,
     unit: m.unit,

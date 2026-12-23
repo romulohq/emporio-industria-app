@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysLate, groupBySupplier, groupOrderForPrint, inOrder, isLate, orderProgress, receivingStats, supplierOrderText, type ReceivingItem } from "./purchases";
+import { daysLate, groupBySupplier, groupOrderForPrint, inOrder, isLate, orderProgress, receivingStats, supplierOrderText, type ReceivingItem, receivedDifference, withNewQuantity } from "./purchases";
 
 const item = (over: Partial<ReceivingItem> = {}): ReceivingItem => ({
   id: "1",
@@ -101,5 +101,27 @@ describe("groupOrderForPrint", () => {
   });
   it("devolve vazio sem itens", () => {
     expect(groupOrderForPrint([], () => "")).toEqual([]);
+  });
+});
+
+describe("quantidade do pedido alterada no recebimento", () => {
+  const item = { quantity: 75, quantityChanged: false, originalQuantity: null, status: "recebido" as const, receivedQuantity: null };
+
+  it("guarda o pedido original só na primeira alteração", () => {
+    const once = withNewQuantity(item, 50);
+    expect(once).toMatchObject({ quantity: 50, quantityChanged: true, originalQuantity: 75 });
+    expect(withNewQuantity(once, 60)).toMatchObject({ quantity: 60, quantityChanged: true, originalQuantity: 75 });
+  });
+
+  it("voltar ao pedido original desfaz a marca", () => {
+    expect(withNewQuantity(withNewQuantity(item, 50), 75)).toMatchObject({ quantity: 75, quantityChanged: false, originalQuantity: null });
+  });
+
+  it("marca o recebido que veio diferente do pedido original", () => {
+    expect(receivedDifference(withNewQuantity(item, 50))).toEqual({ received: 50, original: 75 });
+    expect(receivedDifference({ ...item, receivedQuantity: 60 })).toEqual({ received: 60, original: 75 });
+    expect(receivedDifference({ ...withNewQuantity(item, 50), receivedQuantity: 75 })).toBeNull();
+    expect(receivedDifference(item)).toBeNull();
+    expect(receivedDifference({ ...withNewQuantity(item, 50), status: "aguardando" })).toBeNull();
   });
 });

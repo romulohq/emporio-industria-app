@@ -41,6 +41,37 @@ export async function saveHortifrutiCount(input: unknown): Promise<HortifrutiRes
   return { saved: parsed.data.entries.length };
 }
 
+const saveMinsSchema = z
+  .array(z.object({ raw_material_id: z.string().uuid(), min_quantity: z.number().min(0).max(1_000_000).nullable() }))
+  .min(1)
+  .max(200);
+
+/** Grava os estoques mínimos alterados; campo em branco tira o mínimo do item. */
+export async function saveHortifrutiMins(input: unknown): Promise<HortifrutiResult> {
+  await requireComprasAccess("compras-hortifrut");
+  const parsed = saveMinsSchema.safeParse(input);
+  if (!parsed.success) return { error: "Mínimo inválido." };
+  const supabase = await createClient();
+  const denied = { error: "Não foi possível salvar os mínimos. Verifique se você tem acesso ao Hortifrut." };
+
+  const now = new Date().toISOString();
+  const set = parsed.data.filter((e) => e.min_quantity !== null);
+  if (set.length > 0) {
+    const { data, error } = await supabase
+      .from("hortifruti_mins")
+      .upsert(set.map((e) => ({ raw_material_id: e.raw_material_id, min_quantity: e.min_quantity as number, updated_at: now })), { onConflict: "raw_material_id" })
+      .select("raw_material_id");
+    if (error || !data || data.length === 0) return denied;
+  }
+  const cleared = parsed.data.filter((e) => e.min_quantity === null).map((e) => e.raw_material_id);
+  if (cleared.length > 0) {
+    const { error } = await supabase.from("hortifruti_mins").delete().in("raw_material_id", cleared);
+    if (error) return denied;
+  }
+  revalidatePath("/compras/hortifrut");
+  return { saved: parsed.data.length };
+}
+
 /** New code for the public count link; the old link stops working. */
 export async function rotateCountToken(): Promise<HortifrutiResult> {
   await requireAdmin();

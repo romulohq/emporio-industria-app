@@ -1,6 +1,8 @@
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { fortalezaDateISO } from "@/lib/dates";
+import { loadCurrentOrder } from "@/lib/compras/order";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { ReceivingBoard, type SupplierInfo } from "@/components/compras/receiving-board";
 import { ReceivingLive } from "@/components/compras/receiving-live";
 import type { ReceivingItem } from "@/lib/compras/purchases";
@@ -13,17 +15,23 @@ export default async function RecebimentoPage({ searchParams }: { searchParams: 
   const today = fortalezaDateISO();
   const supabase = await createClient();
 
-  // sem data: tudo o que ainda está aguardando (de qualquer compra) mais o que foi comprado hoje; com data: as compras daquele dia
-  const [{ data: batches }, { data: pending }] = await Promise.all([
-    supabase.from("purchase_batches").select("id, purchase_date").eq("purchase_date", date ?? today),
-    date ? Promise.resolve({ data: [] as PurchaseItem[] }) : supabase.from("purchase_items").select("*").eq("status", "aguardando"),
+  // com data: as compras daquele dia. Sem data: o pedido atual (tudo o que foi comprado desde o último "Novo pedido",
+  // inclusive o que já chegou — é dele a porcentagem) e, de pedidos anteriores, o que ainda aguarda ou chegou hoje
+  const [currentBatchIds, { data: open }] = await Promise.all([
+    date
+      ? supabase.from("purchase_batches").select("id").eq("purchase_date", date).then((r) => (r.data ?? []).map((b) => b.id as string))
+      : loadCurrentOrder(supabase).then((order) => order.batchIds),
+    date
+      ? Promise.resolve({ data: [] as { batch_id: string }[] })
+      : supabase.from("purchase_items").select("batch_id").or(`status.eq.aguardando,received_at.gte.${today}T00:00:00-03:00`),
   ]);
-  const batchIds = (batches ?? []).map((b) => b.id as string);
-  const { data: ofDay } = batchIds.length > 0 ? await supabase.from("purchase_items").select("*").in("batch_id", batchIds) : { data: [] as PurchaseItem[] };
-
-  const merged = new Map<string, PurchaseItem>();
-  for (const it of [...(pending ?? []), ...(ofDay ?? [])] as PurchaseItem[]) merged.set(it.id, it);
-  const all = [...merged.values()];
+  const current = new Set(currentBatchIds);
+  const batchIds = [...new Set([...currentBatchIds, ...(open ?? []).map((i) => i.batch_id as string)])];
+  // em páginas: várias compras juntas podem passar do limite de 1000 linhas por consulta
+  const all =
+    batchIds.length > 0
+      ? await fetchAll<PurchaseItem>((from, to) => supabase.from("purchase_items").select("*").in("batch_id", batchIds).order("id").range(from, to))
+      : [];
 
   const allBatchIds = [...new Set(all.map((i) => i.batch_id))];
   const [{ data: batchDates }, { data: suppliers }] = await Promise.all([
@@ -46,6 +54,9 @@ export default async function RecebimentoPage({ searchParams }: { searchParams: 
     receivedQuantity: i.received_quantity === null ? null : Number(i.received_quantity),
     receivedAt: i.received_at,
     note: i.note,
+    currentOrder: current.has(i.batch_id),
+    quantityChanged: !!i.quantity_changed_at,
+    originalQuantity: i.original_quantity === null || i.original_quantity === undefined ? null : Number(i.original_quantity),
   }));
   const supplierInfo: SupplierInfo[] = (suppliers ?? []).map((s) => ({
     id: s.id as string,

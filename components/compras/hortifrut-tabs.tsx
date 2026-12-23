@@ -8,6 +8,7 @@ const TABS = [
   { href: "/compras/hortifrut", label: "Contagem de hortifrut" },
   { href: "/compras/hortifrut/demanda", label: "Demanda semanal" },
   { href: "/compras/hortifrut/solicitacao", label: "Solicitação" },
+  { href: "/compras/hortifrut/recebimento", label: "Recebimento em tempo real" },
 ];
 
 export function HortifrutTabs() {
