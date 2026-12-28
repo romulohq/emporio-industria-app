@@ -1,13 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChevronDown, ChevronRight, Printer, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SheetPrint } from "@/components/orders/sheet-print";
+import type { ResponseSheet } from "@/lib/orders/response-sheet";
 
 export type ResponseItem = {
   reportId: string;
   storeId: string;
   productId: string;
+  code: string | null;
   productName: string;
   sectorName: string;
   unit: string;
@@ -19,7 +22,7 @@ export type ResponseItem = {
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Imprime um envio (loja, data e os produtos com quantidade informada, mínimo e a produzir) num documento à parte. */
-function printSession(storeName: string, createdAt: string, items: ResponseItem[], separating: boolean) {
+function printSession(storeName: string, createdAt: string, items: ResponseItem[]) {
   const lines = items
     .map((i) => {
       const produce = i.toProduce === null ? "—" : `${i.toProduce} ${i.unit}`;
@@ -33,7 +36,7 @@ function printSession(storeName: string, createdAt: string, items: ResponseItem[
     table{width:100%;border-collapse:collapse}th{text-align:left;font-size:10px;text-transform:uppercase;color:#737373;border-bottom:2px solid #171717;padding:4px 2px}
     td{padding:4px 2px;border-bottom:1px solid #e5e5e5}.q{text-align:right;white-space:nowrap}th.q{text-align:right}
   </style></head><body><h1>${esc(storeName)}</h1><p class="d">Envio de ${esc(createdAt)} · ${items.length} ${items.length === 1 ? "produto" : "produtos"}</p>
-  <table><thead><tr><th>Setor</th><th>Produto</th><th class="q">Qtd. informada</th><th class="q">Estoque mínimo</th><th class="q">${separating ? "A separar" : "A produzir"}</th></tr></thead><tbody>${lines}</tbody></table></body></html>`;
+  <table><thead><tr><th>Setor</th><th>Produto</th><th class="q">Qtd. informada</th><th class="q">Estoque mínimo</th><th class="q">A produzir</th></tr></thead><tbody>${lines}</tbody></table></body></html>`;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
@@ -62,6 +65,7 @@ export function ResponseSessionRow({
   busy,
   canDelete = true,
   separating = false,
+  sheet,
 }: {
   storeName: string;
   createdAt: string;
@@ -73,8 +77,19 @@ export function ResponseSessionRow({
   canDelete?: boolean;
   /** Osório: "a separar" no lugar de "a produzir" */
   separating?: boolean;
+  /** Osório: folha no formato do romaneio; sem ela, imprime a lista simples */
+  sheet?: ResponseSheet;
 }) {
   const [open, setOpen] = useState(false);
+  // cada impressão da folha é uma montagem nova (0 = nada imprimindo)
+  const [printRun, setPrintRun] = useState(0);
+  const donePrinting = useCallback(() => setPrintRun(0), []);
+
+  function print() {
+    if (!sheet) printSession(storeName, createdAt, items);
+    else if (sheet.items.length === 0) window.alert("Nada a separar neste envio: tudo está no mínimo ou acima.");
+    else setPrintRun((n) => n + 1);
+  }
 
   return (
     <>
@@ -106,13 +121,14 @@ export function ResponseSessionRow({
           </button>
           <button
             type="button"
-            onClick={() => printSession(storeName, createdAt, items, separating)}
+            onClick={print}
             aria-label={`Imprimir envio de ${storeName} em ${createdAt}`}
             title="Imprimir este envio"
             className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-md align-middle text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
           >
             <Printer className="h-4 w-4" />
           </button>
+          {sheet && printRun > 0 && <SheetPrint key={printRun} sheet={sheet} onDone={donePrinting} />}
           {canDelete && (
             <button
               type="button"

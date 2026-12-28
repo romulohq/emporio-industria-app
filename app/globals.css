@@ -34,7 +34,26 @@ body:has(.collaborator-sheet) {
   border-top: 1px dashed #d4d4d8;
 }
 
+/* folha impressa direto de uma lista (Respostas das lojas): só aparece no papel, e sozinha */
+.print-portal {
+  display: none;
+}
+
+@media screen {
+  body:has(> .print-portal) {
+    background: var(--background);
+  }
+}
+
 @media print {
+  .print-portal {
+    display: block;
+  }
+
+  body:has(> .print-portal) > :not(.print-portal) {
+    display: none !important;
+  }
+
   .collaborator-sheet,
   .collaborator-sheet + .collaborator-sheet {
     margin: 0;

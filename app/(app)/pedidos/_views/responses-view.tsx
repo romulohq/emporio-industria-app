@@ -7,6 +7,7 @@ import { PedidosTabs } from "@/components/orders/pedidos-tabs";
 import { StoreFilter } from "@/components/orders/store-filter";
 import { ResponsesTable } from "@/components/orders/responses-table";
 import type { ResponseItem } from "@/components/orders/response-session-row";
+import { responseSheet } from "@/lib/orders/response-sheet";
 import { formatDateTime } from "@/lib/format/labels";
 import type {
   Product,
@@ -64,7 +65,7 @@ export async function ResponsesView({
   );
 
   // group individual product rows back into one "envio" (submission) per card
-  type Session = { submissionId: string; storeId: string; createdAt: string; items: ResponseItem[] };
+  type Session = { submissionId: string; storeId: string; createdAt: string; deliveryDate: string | null; items: ResponseItem[] };
   const sessionsById = new Map<string, Session>();
   for (const report of (reports ?? []) as StoreStockReport[]) {
     const product = productsById[report.product_id];
@@ -72,6 +73,7 @@ export async function ResponsesView({
       submissionId: report.submission_id,
       storeId: report.store_id,
       createdAt: report.created_at,
+      deliveryDate: report.delivery_date,
       items: [],
     };
     const minQuantity = minByStoreProduct.get(`${report.store_id}:${report.product_id}`) ?? null;
@@ -79,6 +81,7 @@ export async function ResponsesView({
       reportId: report.id,
       storeId: report.store_id,
       productId: report.product_id,
+      code: product?.sku ?? null,
       productName: product?.name ?? "—",
       sectorName: product ? (sectorsById[product.sector_id]?.name ?? "—") : "—",
       unit: product ? orderUnitOf(product) : "",
@@ -117,12 +120,17 @@ export async function ResponsesView({
       </div>
 
       <ResponsesTable
-        sessions={sessions.map((session) => ({
-          submissionId: session.submissionId,
-          storeName: storesById[session.storeId]?.name ?? "—",
-          createdAt: formatDateTime(session.createdAt),
-          items: session.items,
-        }))}
+        sessions={sessions.map((session) => {
+          const storeName = storesById[session.storeId]?.name ?? "—";
+          return {
+            submissionId: session.submissionId,
+            storeName,
+            createdAt: formatDateTime(session.createdAt),
+            items: session.items,
+            // Osório: a impressão do envio sai no formato do romaneio (no Rui continua a lista simples)
+            sheet: ctx.bySector ? undefined : responseSheet(storeName, session.createdAt, session.deliveryDate, session.items),
+          };
+        })}
         canDelete={profile.is_admin}
         separating={!ctx.bySector}
       />

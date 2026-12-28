@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteStockSubmissions } from "@/app/(app)/pedidos/respostas/actions";
 import { ResponseSessionRow, type ResponseItem } from "@/components/orders/response-session-row";
+import type { ResponseSheet } from "@/lib/orders/response-sheet";
 
 export type ResponseSession = {
   submissionId: string;
   storeName: string;
   createdAt: string;
   items: ResponseItem[];
+  /** Osório: o que sai na impressão do envio, no formato do romaneio */
+  sheet?: ResponseSheet;
 };
 
 /** The list of store submissions, with row selection and deleting one or many at once. */
@@ -111,6 +114,7 @@ export function ResponsesTable({ sessions, canDelete = true, separating = false 
                 storeName={session.storeName}
                 createdAt={session.createdAt}
                 items={session.items}
+                sheet={session.sheet}
                 selected={selected.has(session.submissionId)}
                 onToggleSelected={() => toggle(session.submissionId)}
                 onDelete={() => remove([session.submissionId], `${session.storeName} (${session.createdAt})`)}

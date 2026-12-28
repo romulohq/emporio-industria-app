@@ -8,10 +8,9 @@ import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { PrintButton } from "@/components/orders/print-button";
 import { StorePicker } from "@/components/orders/store-picker";
 import { CollaboratorSheet, type CollaboratorSheetItem } from "@/components/orders/collaborator-sheet";
-import { weekdayOfISODate, formatBrDate } from "@/lib/dates";
-import { WEEKDAY_LABELS } from "@/lib/format/labels";
 import { compareSectorNames } from "@/lib/format/sectors";
 import { osorioCategoryOf, osorioCategoryRank } from "@/lib/orders/romaneio-category";
+import { formatSentAt, romaneioSubtitle } from "@/lib/orders/response-sheet";
 import type {
   Product,
   ProductionOrder,
@@ -26,14 +25,6 @@ import type {
 const GROUP_LABELS: Record<string, string> = { "Pão": "Pães", Confeitaria: "Confeitaria", Embalagens: "Embalagens" };
 
 type Sheet = { key: string; title: string; stockSentAt: string | null; items: CollaboratorSheetItem[] };
-
-/** "08/12/2026 às 15:30", no horário de Fortaleza */
-function formatSentAt(iso: string): string {
-  const d = new Date(iso);
-  const date = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
-  const time = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" }).format(d);
-  return `${date} às ${time}`;
-}
 
 export async function RomaneioView({
   ctx,
@@ -174,7 +165,7 @@ export async function RomaneioView({
   const filtered = wantedStores.size ? sheets.filter((s) => wantedStores.has(s.key)) : sheets;
   const visibleSheets = filtered;
 
-  const subtitle = `Romaneio de entrega · ${WEEKDAY_LABELS[weekdayOfISODate(date)]}, ${formatBrDate(date)}`;
+  const subtitle = romaneioSubtitle(date);
 
   const pickerOptions = sheets.map((s) => ({ value: s.key, label: s.title }));
 
