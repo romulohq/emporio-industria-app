@@ -9,6 +9,7 @@ import { scopeOrdersToBrand } from "@/lib/orders/brand-scope";
 import { orderUnitOf, type OrdersContext } from "@/lib/orders/units";
 import { StatusBadge } from "@/components/orders/status-badge";
 import { IncludeStoreButton } from "@/components/orders/include-store-button";
+import { AddToSeparation } from "@/components/orders/add-to-separation";
 import { PedidosTabs } from "@/components/orders/pedidos-tabs";
 import { updateOrderStatus } from "@/app/(app)/pedidos/actions";
 import { loadDaySendHistory, type DaySendHistory } from "@/lib/orders/day-send-history";
@@ -45,13 +46,26 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
 
   const allOrdersList = (orders ?? []) as ProductionOrder[];
   const orderIds = allOrdersList.map((o) => o.id);
-  const { data: allContributions } = orderIds.length
-    ? await supabase.from("production_order_contributions").select("*").in("order_id", orderIds)
-    : { data: [] as ProductionOrderContribution[] };
+  // Osório: em lotes — com centenas de ordens numa consulta só ela falhava, e o dia aparecia como "Nenhum pedido gerado"
+  let allContributions: ProductionOrderContribution[] = [];
+  if (!ctx.bySector) {
+    const chunks = Array.from({ length: Math.ceil(orderIds.length / 100) }, (_, i) => orderIds.slice(i * 100, i * 100 + 100));
+    const pages = await Promise.all(
+      chunks.map((ids) =>
+        fetchAll<ProductionOrderContribution>((from, to) =>
+          supabase.from("production_order_contributions").select("*").in("order_id", ids).order("order_id").order("store_id").range(from, to)
+        )
+      )
+    );
+    allContributions = pages.flat();
+  } else if (orderIds.length) {
+    const { data } = await supabase.from("production_order_contributions").select("*").in("order_id", orderIds);
+    allContributions = (data ?? []) as ProductionOrderContribution[];
+  }
   // Osório por marca: só as lojas da marca da aba (no Rui e na visão geral nada muda)
   const { orders: ordersList, contributions } = ctx.brand
-    ? scopeOrdersToBrand(allOrdersList, (allContributions ?? []) as ProductionOrderContribution[], scope.storeIds)
-    : { orders: allOrdersList, contributions: (allContributions ?? []) as ProductionOrderContribution[] };
+    ? scopeOrdersToBrand(allOrdersList, allContributions, scope.storeIds)
+    : { orders: allOrdersList, contributions: allContributions };
 
   const storeIds = [...new Set((contributions ?? []).map((c) => c.store_id))];
   const { data: stores } = storeIds.length
@@ -97,7 +111,12 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
         .order("id")
         .range(from, to)
     );
-    for (const row of sentDates) if (row.delivery_date && !tree.has(row.delivery_date)) tree.set(row.delivery_date, new Map());
+    // com o limite de ordens atingido, as datas mais antigas não foram lidas: não dá para dizer que ficaram sem pedido
+    const oldestRead = allOrdersList.length === 500 ? allOrdersList[allOrdersList.length - 1].delivery_date : null;
+    for (const row of sentDates) {
+      const date = row.delivery_date;
+      if (date && !tree.has(date) && (!oldestRead || date > oldestRead)) tree.set(date, new Map());
+    }
   }
 
   const dateEntries = [...tree.entries()].sort(([a], [b]) => (a < b ? 1 : -1));
@@ -126,6 +145,28 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
         ),
         contributedByDate
       );
+
+  // Osório: para colocar o envio de qualquer loja numa ordem de separação (hoje ou programada)
+  let addStores: { id: string; name: string; hasRoute: boolean }[] = [];
+  let openDates: string[] = [];
+  if (!ctx.bySector) {
+    const [{ data: scopeStores }, { data: routeDays }, { data: openOrders }] = await Promise.all([
+      reader.from("stores").select("id, name").in("id", [...scope.storeIds]).eq("active", true).order("name"),
+      reader.from("store_delivery_days").select("store_id").in("store_id", [...scope.storeIds]),
+      reader
+        .from("production_orders")
+        .select("delivery_date")
+        .eq("source", "auto_route")
+        .in("sector_id", [...scope.sectorIds])
+        .in("status", ["pending", "in_progress"])
+        .gte("delivery_date", todayISO)
+        .order("delivery_date")
+        .limit(1000),
+    ]);
+    const withRoute = new Set((routeDays ?? []).map((d) => d.store_id as string));
+    addStores = (scopeStores ?? []).map((st) => ({ id: st.id as string, name: st.name as string, hasRoute: withRoute.has(st.id as string) }));
+    openDates = [...new Set((openOrders ?? []).map((o) => o.delivery_date as string))];
+  }
 
   // a lista de produtos de um dia (detalhes de cada pedido)
   const productLists = (bySector: Map<string, ProductionOrder[]>) =>
@@ -188,6 +229,10 @@ export async function HistoryView({ ctx }: { ctx: OrdersContext }) {
       <PageHeader tone={ctx.brand ?? undefined} title="Pedidos — histórico" subtitle="Dias cuja entrega já chegou ou passou. Os últimos 500 pedidos automáticos." />
 
       <PedidosTabs basePath={ctx.basePath} dayLabel={ctx.bySector ? undefined : "Pedidos a separar"} />
+
+      {!ctx.bySector && (
+        <AddToSeparation stores={addStores} openDates={openDates} today={todayISO} brand={ctx.brand} dayPath={`${ctx.basePath}/dia`} />
+      )}
 
       {dateEntries.length === 0 && (
         <p className="text-sm text-neutral-500">Nenhum pedido no histórico ainda.</p>

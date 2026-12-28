@@ -13,6 +13,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { getUndecidedLateReports, groupLateReports } from "@/lib/orders/late-reports";
 import { deliveryDatesProducedOn } from "@/lib/delivery-schedule";
 import { includeStoreInDayOrder, type IncludeStoreResult } from "@/lib/orders/include-store-in-day-order";
+import { summarizeSubmissions, type StoreSubmission } from "@/lib/orders/store-submissions";
 import {
   manualContributionSchema,
   clearContributionSchema,
@@ -342,14 +343,29 @@ export async function includeStoreInDay(
   }
   if (result.sentAt === null) return { error: "Esta loja ainda não enviou nenhum pedido." };
 
-  // os envios atrasados dessa loja para a entrega passam a "decididos": foram incluídos
-  const { data: late } = await admin
+  await settleIncludedLateReports(admin, userId, storeId, deliveryDate);
+
+  revalidateOrdersPaths();
+  return { result };
+}
+
+/** Os envios atrasados da loja para a entrega passam a "decididos": foram incluídos (só o escolhido, quando há um). */
+async function settleIncludedLateReports(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+  storeId: string,
+  deliveryDate: string,
+  submissionId?: string
+) {
+  let query = admin
     .from("store_stock_reports")
     .select("id, product_id")
     .eq("store_id", storeId)
     .eq("delivery_date", deliveryDate)
     .or("late_for_order_id.not.is.null,late_without_order.eq.true")
     .eq("late_acknowledged", false);
+  if (submissionId) query = query.eq("submission_id", submissionId);
+  const { data: late } = await query;
   if (late?.length) {
     const { data: products } = await admin.from("products").select("id, sector_id").in("id", [...new Set(late.map((r) => r.product_id as string))]);
     const sectorByProduct = new Map((products ?? []).map((p) => [p.id as string, p.sector_id as string]));
@@ -366,7 +382,92 @@ export async function includeStoreInDay(
     );
     await admin.from("store_stock_reports").update({ late_acknowledged: true }).in("id", late.map((r) => r.id as string));
   }
+}
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A loja é desta tela de Pedidos Osório (e da marca da aba)? */
+async function isStoreOfScreen(admin: ReturnType<typeof createAdminClient>, storeId: string, brand?: string) {
+  const osorioBrand = parseBrand(brand);
+  const scope = await loadUnitScope(admin, osorioBrand ? osorioOrdersFor(osorioBrand) : OSORIO_ORDERS);
+  return scope.storeIds.has(storeId);
+}
+
+/** Os últimos envios de uma loja, para escolher qual colocar numa ordem de separação. */
+export async function listStoreSubmissions(
+  storeId: string,
+  brand?: string
+): Promise<{ error?: string; submissions?: StoreSubmission[]; storeDates?: string[] }> {
+  await requireOrdersAccess("osorio");
+  const admin = createAdminClient();
+  if (!UUID.test(storeId) || !(await isStoreOfScreen(admin, storeId, brand))) return { error: "Esta loja não faz parte dos Pedidos Osório." };
+
+  const ROWS = 1000;
+  const [{ data: reports }, { data: mins }, { data: openOrders }] = await Promise.all([
+    admin
+      .from("store_stock_reports")
+      .select("id, submission_id, created_at, delivery_date, product_id, quantity_reported")
+      .eq("store_id", storeId)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .limit(ROWS),
+    admin.from("store_product_mins").select("product_id, min_quantity").eq("store_id", storeId),
+    admin
+      .from("production_orders")
+      .select("id, delivery_date")
+      .eq("source", "auto_route")
+      .in("status", ["pending", "in_progress"])
+      .gte("delivery_date", fortalezaDateISO())
+      .limit(ROWS),
+  ]);
+
+  const dateByOrder = new Map((openOrders ?? []).map((o) => [o.id as string, o.delivery_date as string]));
+  const orderIds = [...dateByOrder.keys()];
+  const contributions: { order_id: string; report_id: string | null }[] = [];
+  for (let i = 0; i < orderIds.length; i += 100) {
+    const { data } = await admin
+      .from("production_order_contributions")
+      .select("order_id, report_id")
+      .eq("store_id", storeId)
+      .in("order_id", orderIds.slice(i, i + 100));
+    contributions.push(...(data ?? []));
+  }
+
+  const used = contributions.map((c) => ({ reportId: c.report_id, deliveryDate: dateByOrder.get(c.order_id)! }));
+  return {
+    submissions: summarizeSubmissions(reports ?? [], mins ?? [], used, (reports ?? []).length === ROWS),
+    storeDates: [...new Set(used.map((u) => u.deliveryDate))].sort(),
+  };
+}
+
+/**
+ * Coloca o envio escolhido na ordem de separação de uma data (hoje ou programada), mesmo que não seja dia de rota da
+ * loja. Só entram as quantidades dessa loja.
+ */
+export async function addSubmissionToSeparation(
+  storeId: string,
+  submissionId: string,
+  deliveryDate: string,
+  brand?: string
+): Promise<{ error?: string; result?: IncludeStoreResult }> {
+  const { userId } = await requireOrdersAccess("osorio");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) || deliveryDate < fortalezaDateISO()) {
+    return { error: "Escolha a data de hoje ou uma data futura." };
+  }
+  const admin = createAdminClient();
+  if (!UUID.test(storeId) || !UUID.test(submissionId) || !(await isStoreOfScreen(admin, storeId, brand))) {
+    return { error: "Esta loja não faz parte dos Pedidos Osório." };
+  }
+
+  let result: IncludeStoreResult;
+  try {
+    result = await includeStoreInDayOrder(storeId, deliveryDate, { submissionId });
+  } catch {
+    return { error: "Não foi possível adicionar o pedido. Tente novamente." };
+  }
+  if (result.sentAt === null) return { error: "Envio não encontrado, ou a loja não tem estoque mínimo cadastrado." };
+
+  await settleIncludedLateReports(admin, userId, storeId, deliveryDate, submissionId);
   revalidateOrdersPaths();
   return { result };
 }
