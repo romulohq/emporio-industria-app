@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
-import { AlertTriangle, ArrowUpDown, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, CalendarCheck, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
+import type { PurchaseTimeline } from "@/lib/compras/purchase-timeline";
 import { formatDateTime } from "@/lib/format/labels";
 import type { PurchaseStatus } from "@/lib/types/database.types";
 
@@ -34,7 +35,23 @@ const STATUS_STYLE: Record<PurchaseStatus, string> = {
  * Recebimento em tempo real: o que foi comprado, agrupado por fornecedor, para marcar se chegou, se faltou ou se
  * ainda está aguardando — com um monitor de atrasos e faltas no topo.
  */
-export function ReceivingBoard({ items, suppliers, today, date }: { items: ReceivingItem[]; suppliers: SupplierInfo[]; today: string; date: string | null }) {
+export function ReceivingBoard({
+  items,
+  suppliers,
+  today,
+  date,
+  canEditQuantity,
+  timelines,
+}: {
+  items: ReceivingItem[];
+  /** quando a compra foi iniciada e enviada para o recebimento */
+  timelines: PurchaseTimeline[];
+  suppliers: SupplierInfo[];
+  today: string;
+  date: string | null;
+  /** só algumas pessoas alteram a quantidade do pedido */
+  canEditQuantity: boolean;
+}) {
   const router = useRouter();
   // cópia local para a tela mudar na hora; quando chegam dados novos do servidor, ela é refeita a partir deles
   const [local, setLocal] = useState(items);
@@ -180,6 +197,10 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         </p>
       </div>
 
+      {timelines.map((t, index) => (
+        <PurchaseDates key={t.startedAt ?? index} timeline={t} />
+      ))}
+
       {/* filtros */}
       <div className="flex flex-wrap items-center gap-2">
         {chip("main", "Lista principal", stats.total - stats.recebido)}
@@ -272,6 +293,11 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             {i.name}
                           </p>
                           <p className="flex shrink-0 items-center gap-x-2 text-[11px] leading-5 text-neutral-500">
+                            {!date && !i.currentOrder && (
+                              <span className="rounded bg-violet-100 px-1.5 font-semibold text-violet-800" title="Item de um pedido anterior que ainda está aqui">
+                                pedido de {dayLabel(i.purchaseDate)}
+                              </span>
+                            )}
                             {diff && (
                               <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 font-semibold text-amber-800" title="Veio uma quantidade diferente do pedido original">
                                 <AlertTriangle className="h-3 w-3" />
@@ -323,7 +349,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
                             </option>
                           ))}
                         </select>
-                        <button type="button" onClick={() => setEditing(i)} title="Editar: quantidade do pedido, quantidade recebida e previsão" className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
+                        <button type="button" onClick={() => setEditing(i)} title={canEditQuantity ? "Editar: quantidade do pedido, quantidade recebida e previsão" : "Editar: quantidade recebida e previsão"} className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                       </li>
@@ -342,6 +368,7 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         <ItemModal
           key={editing.id}
           item={editing}
+          canEditQuantity={canEditQuantity}
           onClose={() => setEditing(null)}
           onSaved={(next) => {
             setLocal((cur) => cur.map((i) => (i.id === next.id ? next : i)));
@@ -351,6 +378,36 @@ export function ReceivingBoard({ items, suppliers, today, date }: { items: Recei
         />
       )}
     </div>
+  );
+}
+
+/** "Compra iniciada em … · concluída e enviada ao recebimento em …" */
+function PurchaseDates({ timeline }: { timeline: PurchaseTimeline }) {
+  const [first, ...more] = timeline.sent;
+  const last = more.at(-1);
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm text-neutral-600">
+      <CalendarCheck className="h-4 w-4 text-orange-600" />
+      {timeline.startedAt && (
+        <span>
+          Compra iniciada em: <strong className="font-semibold tabular-nums text-neutral-900">{formatDateTime(timeline.startedAt)}</strong>
+          {timeline.startedBy ? ` por ${timeline.startedBy}` : ""}
+        </span>
+      )}
+      {first ? (
+        <span>
+          Concluída e enviada ao recebimento: <strong className="font-semibold tabular-nums text-neutral-900">{formatDateTime(first.finalizedAt)}</strong>
+          {first.by ? ` por ${first.by}` : ""}
+        </span>
+      ) : (
+        <span className="font-medium text-orange-700">Ainda não concluída</span>
+      )}
+      {last && (
+        <span className="text-neutral-500" title={more.map((m) => formatDateTime(m.finalizedAt)).join(" · ")}>
+          + {more.length} {more.length === 1 ? "inclusão" : "inclusões"}, a última em <span className="tabular-nums">{formatDateTime(last.finalizedAt)}</span>
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -497,7 +554,17 @@ function CardList({ title, items, today, onClose }: { title: string; items: Rece
 }
 
 /** Edição de um item: quantidade do pedido, situação (menu suspenso), quantidade que chegou, nova previsão e observação. */
-function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: () => void; onSaved: (next: ReceivingItem) => void }) {
+function ItemModal({
+  item,
+  canEditQuantity,
+  onClose,
+  onSaved,
+}: {
+  item: ReceivingItem;
+  canEditQuantity: boolean;
+  onClose: () => void;
+  onSaved: (next: ReceivingItem) => void;
+}) {
   const [status, setStatus] = useState<PurchaseStatus>(item.status);
   const [ordered, setOrdered] = useState(item.quantity === null ? "" : String(item.quantity).replace(".", ","));
   const [qty, setQty] = useState(item.receivedQuantity === null ? "" : String(item.receivedQuantity).replace(".", ","));
@@ -567,9 +634,12 @@ function ItemModal({ item, onClose, onSaved }: { item: ReceivingItem; onClose: (
               inputMode="decimal"
               value={ordered}
               onChange={(e) => setOrdered(e.target.value)}
-              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base tabular-nums sm:text-sm"
+              disabled={!canEditQuantity}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base tabular-nums disabled:bg-neutral-100 disabled:text-neutral-500 sm:text-sm"
             />
-            <span className="mt-1 block text-xs text-neutral-500">Se mudar, o item fica marcado como alterado e o pedido original continua guardado.</span>
+            <span className="mt-1 block text-xs text-neutral-500">
+              {canEditQuantity ? "Se mudar, o item fica marcado como alterado e o pedido original continua guardado." : "Só quem tem permissão altera a quantidade do pedido."}
+            </span>
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-neutral-700">Situação</span>

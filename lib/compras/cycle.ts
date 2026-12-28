@@ -40,15 +40,15 @@ export const KIND_LABEL: Record<PurchaseIncidentKind, string> = {
 export function resolutionLabel(resolution: PurchaseIncidentResolution, kind: PurchaseIncidentKind): string {
   switch (resolution) {
     case "recomprar":
-      return kind === "chegou_menos" ? "Comprar a diferença neste pedido" : "Comprar de novo neste pedido";
+      return kind === "chegou_menos" ? "Refazer a diferença (mesmo fornecedor)" : "Pedido será refeito (mesmo fornecedor)";
     case "trocar_fornecedor":
-      return "Comprar de outro fornecedor";
+      return kind === "chegou_menos" ? "Refazer a diferença (outro fornecedor)" : "Pedido será refeito (outro fornecedor)";
     case "ainda_chega":
-      return "Ainda vai chegar";
+      return "Continuar aguardando";
     case "ja_chegou":
       return "Já chegou";
     case "cancelar":
-      return kind === "chegou_menos" ? "Aceitar o que chegou" : "Não preciso mais";
+      return kind === "chegou_menos" ? "Cancelar o restante" : "Pedido cancelado";
   }
 }
 

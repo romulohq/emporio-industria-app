@@ -1,15 +1,18 @@
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { fortalezaDateISO } from "@/lib/dates";
-import { loadCurrentOrder } from "@/lib/compras/order";
+import { firstName, loadCurrentOrder } from "@/lib/compras/order";
+import { purchaseTimelines } from "@/lib/compras/purchase-timeline";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { ReceivingBoard, type SupplierInfo } from "@/components/compras/receiving-board";
 import { ReceivingLive } from "@/components/compras/receiving-live";
-import type { ReceivingItem } from "@/lib/compras/purchases";
+import { staysInReceiving, type ReceivingItem } from "@/lib/compras/purchases";
+import { canEditPurchaseQuantity } from "@/lib/compras/quantity-editors";
 import type { PurchaseItem } from "@/lib/types/database.types";
 
 export default async function RecebimentoPage({ searchParams }: { searchParams: Promise<{ data?: string }> }) {
-  await requireMenuAccess("compras");
+  const { userId } = await requireMenuAccess("compras");
   const { data: dateParam } = await searchParams;
   const date = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
   const today = fortalezaDateISO();
@@ -33,14 +36,28 @@ export default async function RecebimentoPage({ searchParams }: { searchParams: 
       ? await fetchAll<PurchaseItem>((from, to) => supabase.from("purchase_items").select("*").in("batch_id", batchIds).order("id").range(from, to))
       : [];
 
-  const allBatchIds = [...new Set(all.map((i) => i.batch_id))];
+  // a devolutiva das incidências decide o que sai daqui (cancelado ou refeito)
+  const resolutionOf = new Map<string, string>();
+  for (let from = 0; from < all.length; from += 100) {
+    const ids = all.slice(from, from + 100).map((i) => i.id);
+    const { data } = await supabase.from("purchase_incidents").select("item_id, resolution").in("item_id", ids);
+    for (const r of data ?? []) resolutionOf.set(r.item_id as string, r.resolution as string);
+  }
+  const shown = all.filter((i) =>
+    staysInReceiving(
+      { status: i.status, receivedAt: i.received_at },
+      { today, fullList: !!date || current.has(i.batch_id), resolution: resolutionOf.get(i.id) }
+    )
+  );
+
+  const allBatchIds = [...new Set(shown.map((i) => i.batch_id))];
   const [{ data: batchDates }, { data: suppliers }] = await Promise.all([
     allBatchIds.length > 0 ? supabase.from("purchase_batches").select("id, purchase_date").in("id", allBatchIds) : Promise.resolve({ data: [] }),
     supabase.from("suppliers").select("id, name, contact, phone"),
   ]);
   const dateOfBatch = new Map((batchDates ?? []).map((b) => [b.id as string, b.purchase_date as string]));
 
-  const items: ReceivingItem[] = all.map((i) => ({
+  const items: ReceivingItem[] = shown.map((i) => ({
     id: i.id,
     name: i.name,
     supplierId: i.supplier_id,
@@ -64,10 +81,28 @@ export default async function RecebimentoPage({ searchParams }: { searchParams: 
     phone: (s.phone as string | null) ?? "",
   }));
 
+  // quando a compra foi iniciada e quando cada parte foi enviada para cá (com data escolhida, as compras do dia)
+  const [{ data: cycles }, { data: sentBatches }] = await Promise.all([
+    supabase.from("purchase_cycles").select("started_at, started_by_name, legacy").order("started_at", { ascending: false }).limit(200),
+    current.size > 0 ? supabase.from("purchase_batches").select("finalized_at, finalized_by").in("id", [...current]) : Promise.resolve({ data: [] }),
+  ]);
+  const senderIds = [...new Set((sentBatches ?? []).map((b) => b.finalized_by as string | null).filter((v): v is string => !!v))];
+  // nomes com o cliente de serviço: quem não é admin só enxerga o próprio perfil e veria a tela diferente
+  const { data: senders } = senderIds.length > 0 ? await createAdminClient().from("profiles").select("id, full_name, email").in("id", senderIds) : { data: [] };
+  const senderName = new Map((senders ?? []).map((p) => [p.id as string, firstName(p.full_name as string | null, p.email as string | null)]));
+  const allCycles = (cycles ?? []).map((c) => ({ startedAt: c.started_at as string, startedBy: (c.started_by_name as string | null) ?? null, legacy: !!c.legacy }));
+  const timelines = purchaseTimelines(
+    allCycles,
+    (sentBatches ?? []).map((b) => ({ finalizedAt: b.finalized_at as string, by: senderName.get(b.finalized_by as string) ?? null }))
+  );
+  // pedido novo iniciado e ainda não enviado
+  const latest = allCycles[0];
+  if (!date && latest && !latest.legacy && timelines.length === 0) timelines.push({ startedAt: latest.startedAt, startedBy: latest.startedBy, sent: [] });
+
   return (
     <>
       <ReceivingLive />
-      <ReceivingBoard items={items} suppliers={supplierInfo} today={today} date={date} />
+      <ReceivingBoard items={items} suppliers={supplierInfo} today={today} date={date} canEditQuantity={await canEditPurchaseQuantity(userId)} timelines={timelines} />
     </>
   );
 }

@@ -184,14 +184,26 @@ const KIND_CHIP: Record<PurchaseIncidentKind, string> = {
 };
 
 const BULK_OPTIONS: { value: PurchaseIncidentResolution; label: string }[] = [
-  { value: "recomprar", label: "Comprar de novo neste pedido" },
-  { value: "trocar_fornecedor", label: "Comprar de outro fornecedor" },
-  { value: "ainda_chega", label: "Ainda vai chegar" },
+  { value: "ainda_chega", label: "Continuar aguardando" },
+  { value: "cancelar", label: "Pedido cancelado" },
+  { value: "recomprar", label: "Pedido será refeito (mesmo fornecedor)" },
+  { value: "trocar_fornecedor", label: "Pedido será refeito (outro fornecedor)" },
   { value: "ja_chegou", label: "Já chegou" },
-  { value: "cancelar", label: "Não preciso mais" },
 ];
 
-type Choice = { resolution?: PurchaseIncidentResolution; date: string };
+/** a ordem das opções na lista: primeiro o que se decide sobre o pedido */
+const OPTION_ORDER = BULK_OPTIONS.map((o) => o.value);
+
+/** o que acontece com o item no Recebimento em tempo real */
+const EFFECT: Record<PurchaseIncidentResolution, string> = {
+  ainda_chega: "Continua no Recebimento em tempo real, com o parecer na observação.",
+  cancelar: "Sai do Recebimento em tempo real.",
+  recomprar: "Sai do Recebimento em tempo real e volta no Relatório de compras para o novo pedido.",
+  trocar_fornecedor: "Sai do Recebimento em tempo real e volta no Relatório de compras para escolher o fornecedor.",
+  ja_chegou: "Fica marcado como recebido.",
+};
+
+type Choice = { resolution?: PurchaseIncidentResolution; date: string; note?: string };
 
 /**
  * Incidências do ciclo anterior: uma linha por incidência, com a devolutiva escolhida num menu suspenso e uma ação em
@@ -272,7 +284,7 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
         item_id: i.itemId,
         resolution: s.resolution,
         new_expected_date: s.resolution === "ainda_chega" ? s.date : null,
-        note: null,
+        note: s.note?.trim() || null,
       });
       if (result.error) failures.push(`${i.name}: ${result.error}`);
     }
@@ -296,7 +308,7 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
         ) : (
           <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700">todas resolvidas</span>
         )}
-        {open.length > 0 && <span className="text-xs text-neutral-400">Registrar a devolutiva é opcional.</span>}
+        {open.length > 0 && <span className="text-xs text-neutral-400">Registrar é opcional: sem devolutiva, o item continua no Recebimento.</span>}
         {resolved.length > 0 && (
           <button type="button" onClick={() => setShowResolved((v) => !v)} className="ml-auto inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800">
             {resolved.length} {resolved.length === 1 ? "resolvida" : "resolvidas"}
@@ -379,29 +391,45 @@ export function PurchaseIncidents({ open, resolved, today }: { open: IncidentVie
                     value={st.resolution ?? ""}
                     onChange={(e) => patch(i.itemId, { resolution: (e.target.value || undefined) as PurchaseIncidentResolution | undefined })}
                     aria-label={`Devolutiva de ${i.name}`}
-                    className={`${select} w-52 ${st.resolution ? "border-orange-300 bg-orange-50 text-orange-800" : "border-neutral-200 text-neutral-500"}`}
+                    className={`${select} w-64 ${st.resolution ? "border-orange-300 bg-orange-50 text-orange-800" : "border-neutral-200 text-neutral-500"}`}
                   >
-                    <option value="">Escolher devolutiva…</option>
-                    {resolutionsFor(i.kind).map((r) => (
+                    <option value="">O que fazer com o pedido?</option>
+                    {OPTION_ORDER.filter((r) => resolutionsFor(i.kind).includes(r)).map((r) => (
                       <option key={r} value={r}>
                         {resolutionLabel(r, i.kind)}
                       </option>
                     ))}
                   </select>
-                  {st.resolution === "ainda_chega" && (
-                    <input type="date" min={today} value={st.date} onChange={(e) => patch(i.itemId, { date: e.target.value })} aria-label={`Nova previsão de ${i.name}`} className={`${select} border-neutral-200`} />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => register([i], i.itemId)}
-                    disabled={!st.resolution || busy !== null || (st.resolution === "ainda_chega" && !st.date)}
-                    aria-label={`Registrar devolutiva de ${i.name}`}
-                    title="Registrar devolutiva"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-orange-600 text-white hover:bg-orange-700 disabled:bg-neutral-100 disabled:text-neutral-300"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                  </button>
                 </div>
+                {st.resolution && (
+                  <div className="flex basis-full flex-wrap items-center gap-1.5 pb-1">
+                    {st.resolution === "ainda_chega" && (
+                      <label className="flex items-center gap-1 text-xs text-neutral-500">
+                        Nova previsão
+                        <input type="date" min={today} value={st.date} onChange={(e) => patch(i.itemId, { date: e.target.value })} aria-label={`Nova previsão de ${i.name}`} className={`${select} border-neutral-200`} />
+                      </label>
+                    )}
+                    <input
+                      value={st.note ?? ""}
+                      maxLength={300}
+                      onChange={(e) => patch(i.itemId, { note: e.target.value })}
+                      placeholder="Parecer (ex.: fornecedor atrasou, entrega dia 30)"
+                      aria-label={`Parecer de ${i.name}`}
+                      className={`${select} min-w-0 flex-1 basis-64 border-neutral-200`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => register([i], i.itemId)}
+                      disabled={busy !== null || (st.resolution === "ainda_chega" && !st.date)}
+                      aria-label={`Registrar devolutiva de ${i.name}`}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-orange-600 px-3 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {busy === i.itemId ? "Registrando..." : "Registrar"}
+                    </button>
+                    <p className="basis-full text-[11px] text-neutral-500">{EFFECT[st.resolution]}</p>
+                  </div>
+                )}
               </li>
             );
           })}

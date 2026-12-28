@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { canEditPurchaseQuantity } from "@/lib/compras/quantity-editors";
 import type { PurchaseItem } from "@/lib/types/database.types";
 
 export type ReceivingResult = { error?: string; saved?: number };
@@ -26,6 +27,7 @@ export async function updateReceivingItem(input: unknown): Promise<ReceivingResu
   const parsed = itemSchema.safeParse(input);
   if (!parsed.success) return { error: "Dados inválidos." };
   const { id, status, quantity, received_quantity, expected_date, note } = parsed.data;
+  if (quantity !== undefined && !(await canEditPurchaseQuantity(userId))) return { error: "Você não tem permissão para alterar a quantidade do pedido." };
 
   const changes: Partial<PurchaseItem> = { updated_at: new Date().toISOString() };
   if (quantity !== undefined) changes.quantity = quantity;

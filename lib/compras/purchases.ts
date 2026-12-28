@@ -1,3 +1,4 @@
+import { dateToFortalezaISO } from "@/lib/dates";
 import type { PurchaseStatus } from "@/lib/types/database.types";
 
 export const STATUS_LABEL: Record<PurchaseStatus, string> = {
@@ -214,4 +215,20 @@ export function orderProgress(drafts: DraftState[]): OrderProgress {
     readyToFinalize: ready,
     relatedNotOrdered: list.filter((d) => d.supplierId !== null && !d.ordered).length,
   };
+}
+
+/** Devolutivas que encerram o item: o pedido foi cancelado ou vai ser refeito. */
+const CLOSING_RESOLUTIONS: string[] = ["recomprar", "trocar_fornecedor", "cancelar"];
+
+/**
+ * O item aparece no Recebimento em tempo real? Sai o que foi cancelado ou refeito. De pedidos anteriores ficam só os que
+ * ainda não chegaram (ou chegaram hoje); no pedido atual, ou olhando as compras de um dia, fica tudo.
+ */
+export function staysInReceiving(
+  item: { status: string; receivedAt: string | null },
+  { today, fullList, resolution }: { today: string; fullList: boolean; resolution?: string | null }
+): boolean {
+  if (item.status !== "recebido" && resolution && CLOSING_RESOLUTIONS.includes(resolution)) return false;
+  if (fullList || item.status !== "recebido") return true;
+  return !!item.receivedAt && dateToFortalezaISO(new Date(item.receivedAt)) >= today;
 }

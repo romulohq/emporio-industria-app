@@ -395,7 +395,8 @@ export async function resolveIncident(input: unknown): Promise<PurchaseResult> {
   if (resolution === "ainda_chega") {
     const { data } = await supabase
       .from("purchase_items")
-      .update({ status: "aguardando", expected_date: new_expected_date, received_at: null, received_by: null, received_quantity: null, updated_at: now })
+      // o parecer vai para a observação do item, que é o que aparece no Recebimento em tempo real
+      .update({ status: "aguardando", expected_date: new_expected_date, received_at: null, received_by: null, received_quantity: null, updated_at: now, ...(note ? { note } : {}) })
       .eq("id", item_id)
       .select("id");
     failed = !data || data.length === 0;
@@ -427,11 +428,12 @@ export async function resolveIncident(input: unknown): Promise<PurchaseResult> {
         .select("material_id");
       failed = !data || data.length === 0;
     }
-    // o que não chegou deixa de ficar "aguardando" no Recebimento (a devolutiva já diz o que foi feito)
-    if (!failed && kind === "nao_entregue") {
+    // cancelado ou refeito sai do Recebimento; o que não chegou deixa de ficar "aguardando". A marca de atualização
+    // faz as telas abertas do Recebimento se atualizarem
+    if (!failed) {
       const { data } = await supabase
         .from("purchase_items")
-        .update({ status: "faltou", received_at: now, received_by: userId, received_quantity: null, updated_at: now })
+        .update(kind === "nao_entregue" ? { status: "faltou", received_at: now, received_by: userId, received_quantity: null, updated_at: now } : { updated_at: now })
         .eq("id", item_id)
         .select("id");
       failed = !data || data.length === 0;
