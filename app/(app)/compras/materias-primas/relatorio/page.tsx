@@ -4,11 +4,12 @@ import { displayName } from "@/lib/compras/stock-materials";
 import { fortalezaDateISO } from "@/lib/dates";
 import { loadOpenIncidents } from "@/lib/compras/incidents";
 import { loadCurrentOrder } from "@/lib/compras/order";
+import { canEditPurchaseQuantity } from "@/lib/compras/quantity-editors";
 import { PurchaseIncidents, type IncidentView, type ResolvedIncidentView } from "@/components/compras/purchase-cycle-ui";
 import { PurchaseReport, type DraftRow, type ReportRow, type SupplierOption } from "@/components/compras/purchase-report";
 
 export default async function RelatorioDeComprasPage() {
-  await requireMenuAccess("compras");
+  const { userId } = await requireMenuAccess("compras");
   const supabase = await createClient();
   const today = fortalezaDateISO();
 
@@ -115,8 +116,10 @@ export default async function RelatorioDeComprasPage() {
   );
 
   if (rows.length === 0) return <p className="text-sm text-neutral-500">Nenhum item cadastrado na lista de matérias-primas ainda.</p>;
+  const canEditQuantity = await canEditPurchaseQuantity(userId);
   return (
     <PurchaseReport
+      canEditQuantity={canEditQuantity}
       // a tela recomeça do que veio do servidor quando o estoque é atualizado ou uma devolutiva é registrada
       key={`${cycle?.id ?? "sem"}-${locked ? "t" : "l"}-${cycle?.stock_refreshed_at ?? ""}-${resolvedViews.length}-${order.items.length}`}
       rows={rows}

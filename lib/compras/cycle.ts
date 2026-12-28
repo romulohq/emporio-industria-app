@@ -52,4 +52,35 @@ export function resolutionLabel(resolution: PurchaseIncidentResolution, kind: Pu
   }
 }
 
+export type RedoDecision = {
+  materialId: string;
+  supplierId: string | null;
+  resolution: PurchaseIncidentResolution;
+  kind: PurchaseIncidentKind;
+  orderedQuantity: number | null;
+  receivedQuantity: number | null;
+  unit: string | null;
+  resolvedAt: string;
+};
+
+/**
+ * Os "pedido será refeito" que ainda não foram comprados de novo, um por item (vale a decisão mais recente), já no
+ * formato da lista de trabalho do Relatório de compras. `reordered` são os itens enviados ao Recebimento desde então.
+ */
+export function pendingRedo(decisions: RedoDecision[], reordered: { materialId: string; finalizedAt: string }[]) {
+  const time = (iso: string) => new Date(iso).getTime();
+  const latest = new Map<string, RedoDecision>();
+  for (const d of [...decisions].sort((a, b) => time(a.resolvedAt) - time(b.resolvedAt))) {
+    if (d.resolution === "recomprar" || d.resolution === "trocar_fornecedor") latest.set(d.materialId, d);
+  }
+  return [...latest.values()]
+    .filter((d) => !reordered.some((r) => r.materialId === d.materialId && time(r.finalizedAt) >= time(d.resolvedAt)))
+    .map((d) => ({
+      material_id: d.materialId,
+      supplier_id: d.resolution === "recomprar" ? d.supplierId : null,
+      quantity: pendingQuantity(d.kind, d.orderedQuantity, d.receivedQuantity),
+      unit: d.unit,
+    }));
+}
+
 export { dueDate };

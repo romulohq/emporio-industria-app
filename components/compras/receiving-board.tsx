@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
 import { AlertTriangle, ArrowUpDown, CalendarCheck, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
-import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
+import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, needsDecision, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
 import type { PurchaseTimeline } from "@/lib/compras/purchase-timeline";
+import { DecisionModal } from "@/components/compras/decision-modal";
 import { formatDateTime } from "@/lib/format/labels";
 import type { PurchaseStatus } from "@/lib/types/database.types";
 
@@ -64,6 +65,7 @@ export function ReceivingBoard({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ReceivingItem | null>(null);
+  const [deciding, setDeciding] = useState<ReceivingItem | null>(null);
   const [openCard, setOpenCard] = useState<CardKey | null>(null);
 
   const infoOf = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
@@ -298,6 +300,19 @@ export function ReceivingBoard({
                                 pedido de {dayLabel(i.purchaseDate)}
                               </span>
                             )}
+                            {i.previousCycle && i.status !== "recebido" && (
+                              <button
+                                type="button"
+                                onClick={() => setDeciding(i)}
+                                className={
+                                  needsDecision(i, today)
+                                    ? "rounded bg-red-600 px-1.5 font-semibold text-white hover:bg-red-700"
+                                    : "font-medium text-violet-800 underline decoration-dotted underline-offset-2 hover:text-violet-950"
+                                }
+                              >
+                                {needsDecision(i, today) ? (i.status === "faltou" ? "Não chegou: o que fazer?" : "Prazo vencido: o que fazer?") : "Cancelar ou refazer"}
+                              </button>
+                            )}
                             {diff && (
                               <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 font-semibold text-amber-800" title="Veio uma quantidade diferente do pedido original">
                                 <AlertTriangle className="h-3 w-3" />
@@ -363,6 +378,19 @@ export function ReceivingBoard({
       )}
 
       {openCard && <CardList title={CARD_TITLE[openCard]} items={cardItems(openCard)} today={today} onClose={() => setOpenCard(null)} />}
+
+      {deciding && (
+        <DecisionModal
+          key={deciding.id}
+          item={deciding}
+          today={today}
+          onClose={() => setDeciding(null)}
+          onSaved={() => {
+            setDeciding(null);
+            router.refresh();
+          }}
+        />
+      )}
 
       {editing && (
         <ItemModal

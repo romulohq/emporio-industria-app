@@ -9,6 +9,8 @@ export const STATUS_LABEL: Record<PurchaseStatus, string> = {
 
 /** Item de uma compra finalizada, como o Recebimento em tempo real o usa. */
 export type ReceivingItem = {
+  /** comprado antes do "Novo pedido de compras" atual: dá para cancelar ou refazer pelo Recebimento */
+  previousCycle?: boolean;
   id: string;
   name: string;
   supplierId: string | null;
@@ -215,6 +217,15 @@ export function orderProgress(drafts: DraftState[]): OrderProgress {
     readyToFinalize: ready,
     relatedNotOrdered: list.filter((d) => d.supplierId !== null && !d.ordered).length,
   };
+}
+
+/**
+ * O Recebimento deve perguntar o que fazer? Item de um pedido anterior que não chegou: marcado como faltou ou com o
+ * prazo (inclusive o novo, de quem escolheu continuar aguardando) já vencido.
+ */
+export function needsDecision(item: ReceivingItem, today: string): boolean {
+  if (!item.previousCycle || item.status === "recebido") return false;
+  return item.status === "faltou" || isLate(item, today);
 }
 
 /** Devolutivas que encerram o item: o pedido foi cancelado ou vai ser refeito. */

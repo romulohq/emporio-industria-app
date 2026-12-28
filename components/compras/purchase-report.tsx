@@ -70,6 +70,7 @@ export function PurchaseReport({
   lock,
   order,
   incidents,
+  canEditQuantity,
 }: {
   rows: ReportRow[];
   suppliers: SupplierOption[];
@@ -81,6 +82,8 @@ export function PurchaseReport({
   /** itens do pedido já finalizado (editáveis nos três pontinhos) */
   order: OrderItemView[];
   incidents: React.ReactNode;
+  /** só algumas pessoas alteram a quantidade do pedido já enviado */
+  canEditQuantity: boolean;
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>(initialDrafts);
@@ -373,6 +376,7 @@ export function PurchaseReport({
         </button>
         {order.length > 0 && (
           <OrderMenu
+            canEditQuantity={canEditQuantity}
             items={order}
             materials={rows.map((r) => ({ id: r.id, name: r.name, unit: r.unit, supplierIds: r.supplierIds }))}
             suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}

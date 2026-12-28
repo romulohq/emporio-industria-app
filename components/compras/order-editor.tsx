@@ -27,7 +27,7 @@ const STATUS_CHIP: Record<PurchaseStatus, string> = {
 };
 
 /** Os três pontinhos ao lado de "Finalizar compras": editar o pedido já enviado ao Recebimento. */
-export function OrderMenu({ items, materials, suppliers }: { items: OrderItemView[]; materials: OrderMaterialOption[]; suppliers: OrderSupplierOption[] }) {
+export function OrderMenu({ items, materials, suppliers, canEditQuantity }: { items: OrderItemView[]; materials: OrderMaterialOption[]; suppliers: OrderSupplierOption[]; canEditQuantity: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
 
@@ -63,12 +63,24 @@ export function OrderMenu({ items, materials, suppliers }: { items: OrderItemVie
           </div>
         </>
       )}
-      {editing && <OrderEditor items={items} materials={materials} suppliers={suppliers} onClose={() => setEditing(false)} />}
+      {editing && <OrderEditor items={items} materials={materials} suppliers={suppliers} canEditQuantity={canEditQuantity} onClose={() => setEditing(false)} />}
     </div>
   );
 }
 
-function OrderEditor({ items, materials, suppliers, onClose }: { items: OrderItemView[]; materials: OrderMaterialOption[]; suppliers: OrderSupplierOption[]; onClose: () => void }) {
+function OrderEditor({
+  items,
+  materials,
+  suppliers,
+  canEditQuantity,
+  onClose,
+}: {
+  items: OrderItemView[];
+  materials: OrderMaterialOption[];
+  suppliers: OrderSupplierOption[];
+  canEditQuantity: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +156,9 @@ function OrderEditor({ items, materials, suppliers, onClose }: { items: OrderIte
         <header className="flex items-center justify-between gap-3 border-b border-neutral-100 px-5 py-4">
           <div>
             <h2 className="text-base font-bold text-neutral-900">Editar pedido</h2>
-            <p className="text-xs text-neutral-500">Mude a quantidade de um item ou inclua um produto que não estava no pedido. O Recebimento em tempo real acompanha.</p>
+            <p className="text-xs text-neutral-500">
+              {canEditQuantity ? "Mude a quantidade de um item ou inclua" : "Só quem tem permissão altera as quantidades. Você pode incluir"} um produto que não estava no pedido. O Recebimento em tempo real acompanha.
+            </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100">
             <X className="h-5 w-5" />
@@ -167,9 +181,10 @@ function OrderEditor({ items, materials, suppliers, onClose }: { items: OrderIte
                       onBlur={(e) => saveQuantity(i, e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                       inputMode="decimal"
+                      disabled={!canEditQuantity}
                       placeholder="qtd"
                       aria-label={`Quantidade de ${i.name}`}
-                      className={`${field} w-24 text-right tabular-nums ${savingId === i.id ? "opacity-60" : ""}`}
+                      className={`${field} w-24 text-right tabular-nums disabled:bg-neutral-100 disabled:text-neutral-500 ${savingId === i.id ? "opacity-60" : ""}`}
                     />
                     <span className="w-8 text-xs text-neutral-500">{i.unit ?? ""}</span>
                   </li>

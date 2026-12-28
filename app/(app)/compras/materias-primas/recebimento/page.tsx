@@ -52,13 +52,21 @@ export default async function RecebimentoPage({ searchParams }: { searchParams: 
 
   const allBatchIds = [...new Set(shown.map((i) => i.batch_id))];
   const [{ data: batchDates }, { data: suppliers }] = await Promise.all([
-    allBatchIds.length > 0 ? supabase.from("purchase_batches").select("id, purchase_date").in("id", allBatchIds) : Promise.resolve({ data: [] }),
+    allBatchIds.length > 0 ? supabase.from("purchase_batches").select("id, purchase_date, finalized_at").in("id", allBatchIds) : Promise.resolve({ data: [] }),
     supabase.from("suppliers").select("id, name, contact, phone"),
   ]);
   const dateOfBatch = new Map((batchDates ?? []).map((b) => [b.id as string, b.purchase_date as string]));
+  // compras anteriores ao "Novo pedido" atual: o que não chegou delas pode ser cancelado ou refeito aqui
+  const { data: lastCycle } = await supabase.from("purchase_cycles").select("started_at, legacy").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const previousBatches = new Set(
+    lastCycle && !lastCycle.legacy
+      ? (batchDates ?? []).filter((b) => new Date(b.finalized_at as string) < new Date(lastCycle.started_at as string)).map((b) => b.id as string)
+      : []
+  );
 
   const items: ReceivingItem[] = shown.map((i) => ({
     id: i.id,
+    previousCycle: previousBatches.has(i.batch_id),
     name: i.name,
     supplierId: i.supplier_id,
     supplierName: i.supplier_name,
