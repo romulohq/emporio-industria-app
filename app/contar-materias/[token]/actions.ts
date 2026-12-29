@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fortalezaDateISO } from "@/lib/dates";
 import { parseQuantity } from "@/lib/compras/stock-materials";
+import { recordCountNotice } from "@/lib/notices/record";
+import { UNNAMED_COUNTER } from "@/lib/notices/count-notices";
 
 export type MaterialsSubmitState = { error?: string; success?: boolean; saved?: number } | undefined;
 
@@ -31,6 +33,7 @@ export async function submitMaterialsCount(token: string, _prev: MaterialsSubmit
   const { error } = await admin.from("stock_material_counts").upsert(rows, { onConflict: "count_date,material_id" });
   if (error) return { error: "Não foi possível enviar a contagem. Tente novamente." };
 
+  await recordCountNotice({ kind: "materias", date: today, authorId: null, authorName: String(formData.get("counted_name") ?? "").trim().slice(0, 40) || UNNAMED_COUNTER, items: rows.length });
   revalidatePath("/compras/materias-primas");
   return { success: true, saved: rows.length };
 }

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fortalezaDateISO } from "@/lib/dates";
+import { recordCountNotice } from "@/lib/notices/record";
+import { UNNAMED_COUNTER } from "@/lib/notices/count-notices";
 
 export type CountSubmitState = { error?: string; success?: boolean; saved?: number } | undefined;
 
@@ -40,6 +42,7 @@ export async function submitHortifrutiCount(
   const { error } = await admin.from("hortifruti_counts").upsert(rows, { onConflict: "count_date,raw_material_id" });
   if (error) return { error: "Não foi possível enviar a contagem. Tente novamente." };
 
+  await recordCountNotice({ kind: "hortifrut", date: today, authorId: null, authorName: String(formData.get("counted_name") ?? "").trim().slice(0, 40) || UNNAMED_COUNTER, items: rows.length });
   revalidatePath("/compras/hortifrut");
   revalidatePath("/compras/hortifrut/solicitacao");
   return { success: true, saved: rows.length };

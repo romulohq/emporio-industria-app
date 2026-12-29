@@ -87,7 +87,7 @@ export function PurchaseReport({
   incidents: React.ReactNode;
   /** só algumas pessoas alteram a quantidade do pedido já enviado */
   canEditQuantity: boolean;
-  /** horários de recebimento da fábrica: saem na impressão, embaixo de cada fornecedor */
+  /** rodapé do pedido (dados da fábrica e horários): sai na impressão, embaixo de cada fornecedor */
   receivingHours: ReceivingHours;
 }) {
   const router = useRouter();

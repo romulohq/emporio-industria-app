@@ -18,9 +18,13 @@ describe("horários de recebimento da fábrica", () => {
     expect(receivingHoursHtml(hours.text)).toBe("");
   });
 
-  it("imprime o título, uma linha por horário e sem HTML digitado", () => {
-    expect(receivingHoursHtml("Seg a Sex 08 as 12:00\n\nSáb <08 as 11:00>")).toBe(
-      '<p class="h"><b>Horário de entrega fábrica:</b><br>Seg a Sex 08 as 12:00<br>Sáb &lt;08 as 11:00&gt;</p>'
+  it("imprime uma linha por linha escrita, com *negrito* e sem HTML digitado", () => {
+    expect(receivingHoursHtml("*Seg a Sex* 08 as 12:00\n\nSáb <08 as 11:00>")).toBe(
+      '<p class="h"><b>Seg a Sex</b> 08 as 12:00<br>Sáb &lt;08 as 11:00&gt;</p>'
     );
+  });
+
+  it("o rodapé padrão sai com um asterisco antes do título do horário", () => {
+    expect(receivingHoursHtml(DEFAULT_RECEIVING_HOURS)).toContain("<br>* <b>Horário de entrega fábrica:</b><br><b>Seg a Sex</b> 08 as 12:00");
   });
 });

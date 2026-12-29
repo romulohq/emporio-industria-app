@@ -88,7 +88,7 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
   return { saved: data.length };
 }
 
-/** Salva os horários de recebimento da fábrica que saem na impressão do pedido, com quem atualizou por último. */
+/** Salva o rodapé do pedido impresso (dados da fábrica e horários de recebimento), com quem atualizou por último. */
 export async function saveReceivingHours(input: unknown): Promise<PurchaseResult> {
   const { profile } = await requireComprasAccess("compras-materias");
   const parsed = z.object({ text: z.string().trim().max(MAX_RECEIVING_HOURS) }).safeParse(input);
@@ -97,7 +97,7 @@ export async function saveReceivingHours(input: unknown): Promise<PurchaseResult
   const value = JSON.stringify({ text: parsed.data.text, updatedAt: now, updatedBy: firstName(profile.full_name, profile.email) });
   // app_settings só aceita administrador no banco: o acesso ao menu Compras já foi conferido acima
   const { error } = await createAdminClient().from("app_settings").upsert({ key: RECEIVING_HOURS_KEY, value, updated_at: now });
-  if (error) return { error: "Não foi possível salvar os horários." };
+  if (error) return { error: "Não foi possível salvar o rodapé." };
   revalidatePath("/compras/materias-primas/relatorio");
   return {};
 }

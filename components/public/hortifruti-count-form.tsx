@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { CountSubmitState } from "@/app/contar-hortifrut/[token]/actions";
+import { CounterNameField } from "@/components/public/counter-name-field";
 
 export type CountMaterial = { id: string; name: string; unit: string; quantity: number | null };
 
@@ -17,6 +18,7 @@ export function HortifrutiCountForm({
 
   return (
     <form action={formAction} className="space-y-3">
+      <CounterNameField />
       <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
         {materials.map((m) => (
           <label key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5">

@@ -723,6 +723,36 @@ export type Database = {
         Update: Partial<HortifrutiOrderItem>;
         Relationships: Relationship[];
       };
+      count_notices: {
+        Row: {
+          id: string;
+          kind: "hortifrut" | "materias" | "congelados";
+          count_date: string;
+          author_id: string | null;
+          author_name: string;
+          items: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          kind: "hortifrut" | "materias" | "congelados";
+          count_date: string;
+          author_id?: string | null;
+          author_name: string;
+          items: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: { author_name?: string; items?: number; updated_at?: string };
+        Relationships: Relationship[];
+      };
+      count_notice_dismissals: {
+        Row: { notice_id: string; user_id: string; dismissed_at: string };
+        Insert: { notice_id: string; user_id: string; dismissed_at?: string };
+        Update: { dismissed_at?: string };
+        Relationships: Relationship[];
+      };
       app_settings: {
         Row: { key: string; value: string; updated_at: string };
         Insert: { key: string; value: string; updated_at?: string };

@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { recordCountNotice } from "@/lib/notices/record";
+import { firstName } from "@/lib/compras/order";
 
 export type HortifrutiResult = { error?: string; saved?: number };
 
@@ -20,7 +22,7 @@ const saveCountSchema = z.object({
 
 /** Saves the quantities counted on a day (autosave sends only what changed). */
 export async function saveHortifrutiCount(input: unknown): Promise<HortifrutiResult> {
-  const { userId } = await requireComprasAccess("compras-hortifrut");
+  const { userId, profile } = await requireComprasAccess("compras-hortifrut");
   const parsed = saveCountSchema.safeParse(input);
   if (!parsed.success) return { error: "Contagem inválida." };
 
@@ -37,6 +39,7 @@ export async function saveHortifrutiCount(input: unknown): Promise<HortifrutiRes
   );
   if (error) return { error: "Não foi possível salvar. Verifique se você tem permissão para contar o hortifrut." };
 
+  await recordCountNotice({ kind: "hortifrut", date: parsed.data.date, authorId: userId, authorName: firstName(profile.full_name, profile.email), items: parsed.data.entries.length });
   revalidatePath("/compras/hortifrut/solicitacao");
   return { saved: parsed.data.entries.length };
 }

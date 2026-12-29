@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { Clock, X } from "lucide-react";
 import { saveReceivingHours } from "@/app/(app)/compras/materias-primas/relatorio/actions";
-import { MAX_RECEIVING_HOURS, RECEIVING_HOURS_TITLE, type ReceivingHours } from "@/lib/compras/receiving-hours";
+import { MAX_RECEIVING_HOURS, type ReceivingHours } from "@/lib/compras/receiving-hours";
 import { formatDateTime } from "@/lib/format/labels";
 
-/** Reloginho do Relatório de compras: abre os horários de recebimento da fábrica que saem na impressão do pedido. */
+/** Reloginho do Relatório de compras: abre o rodapé do pedido impresso (dados da fábrica e horários de recebimento). */
 export function ReceivingHoursButton({ hours }: { hours: ReceivingHours }) {
   const [open, setOpen] = useState(false);
   return (
@@ -14,8 +14,8 @@ export function ReceivingHoursButton({ hours }: { hours: ReceivingHours }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Horários de recebimento da fábrica"
-        aria-label="Horários de recebimento da fábrica"
+        title="Rodapé do pedido: dados da fábrica e horários de recebimento"
+        aria-label="Rodapé do pedido: dados da fábrica e horários de recebimento"
         className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-300 bg-white text-neutral-500 hover:bg-neutral-50 hover:text-orange-600"
       >
         <Clock className="h-4 w-4" />
@@ -44,18 +44,18 @@ function HoursModal({ hours, onClose }: { hours: ReceivingHours; onClose: () => 
       if (result.error) throw new Error(result.error);
       onClose();
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Sem conexão: os horários não foram salvos.");
+      setError(e instanceof Error && e.message ? e.message : "Sem conexão: o rodapé não foi salvo.");
       setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Horários de recebimento da fábrica">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Rodapé do pedido">
       <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold text-neutral-900">Horários de recebimento da fábrica</h3>
-            <p className="text-sm text-neutral-500">Sai na impressão do pedido, embaixo de cada fornecedor.</p>
+            <h3 className="text-lg font-semibold text-neutral-900">Rodapé do pedido</h3>
+            <p className="text-sm text-neutral-500">Dados da fábrica e horários: saem na impressão, embaixo de cada fornecedor.</p>
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100" aria-label="Fechar">
             <X className="h-5 w-5" />
@@ -63,16 +63,16 @@ function HoursModal({ hours, onClose }: { hours: ReceivingHours; onClose: () => 
         </div>
 
         <label className="mt-4 block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">{RECEIVING_HOURS_TITLE}</span>
+          <span className="mb-1 block font-medium text-neutral-700">Texto do rodapé</span>
           <textarea
             value={text}
-            rows={3}
+            rows={7}
             maxLength={MAX_RECEIVING_HOURS}
             autoFocus
             onChange={(e) => setText(e.target.value)}
             className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-base focus:border-orange-500 focus:outline-none sm:text-sm"
           />
-          <span className="mt-1 block text-xs text-neutral-500">Pode usar mais de uma linha. Deixe em branco para não imprimir horário.</span>
+          <span className="mt-1 block text-xs text-neutral-500">O que estiver entre *asteriscos* sai em negrito. Deixe em branco para não imprimir rodapé.</span>
         </label>
 
         {hours.updatedAt && (

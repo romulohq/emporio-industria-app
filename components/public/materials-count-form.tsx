@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { MaterialsSubmitState } from "@/app/contar-materias/[token]/actions";
 import { groupMaterials } from "@/lib/compras/stock-materials";
+import { CounterNameField } from "@/components/public/counter-name-field";
 
 export type PublicMaterial = { id: string; name: string; groupName: string; unit: string; position: number; quantity: number | null };
 
@@ -23,6 +24,7 @@ export function MaterialsPublicForm({
 
   return (
     <form action={formAction} className="space-y-4">
+      <CounterNameField />
       {groups.map((group) => (
         <section key={group.groupName}>
           <h2 className="mb-1.5 px-1 text-xs font-bold uppercase tracking-wide text-neutral-500">{group.groupName}</h2>

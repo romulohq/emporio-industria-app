@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { saveStockCountSchema, updateLimitsSchema, updateUnitSchema } from "@/lib/validations/stock-count";
 import { stockUnits } from "@/lib/stock/coverage";
+import { recordCountNotice } from "@/lib/notices/record";
+import { firstName } from "@/lib/compras/order";
 
 export type SaveCountState = { error?: string; saved?: number } | undefined;
 
@@ -32,7 +34,7 @@ export async function autosaveStockCount(input: unknown): Promise<SaveCountState
 }
 
 async function persistStockCount(input: unknown, revalidate: boolean): Promise<SaveCountState> {
-  const { userId } = await requireUser();
+  const { userId, profile } = await requireUser();
   const parsed = saveStockCountSchema.safeParse(input);
   if (!parsed.success) return { error: "Informe ao menos uma contagem." };
   const { count_date, entries } = parsed.data;
@@ -78,6 +80,8 @@ async function persistStockCount(input: unknown, revalidate: boolean): Promise<S
       await supabase.from("products").update({ current_quantity: balance }).eq("id", id);
     }
   }
+
+  await recordCountNotice({ kind: "congelados", date: count_date, authorId: userId, authorName: firstName(profile.full_name, profile.email), items: rows.length });
 
   if (revalidate) {
     revalidatePath("/estoque");

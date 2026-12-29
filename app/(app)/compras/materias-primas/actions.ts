@@ -6,6 +6,8 @@ import { z } from "zod";
 import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordCountNotice } from "@/lib/notices/record";
+import { firstName } from "@/lib/compras/order";
 
 export type MaterialsResult = { error?: string; saved?: number };
 
@@ -19,7 +21,7 @@ const countSchema = z.object({
 
 /** Salva as quantidades contadas no dia (o salvamento automático envia só o que mudou). */
 export async function saveMaterialCount(input: unknown): Promise<MaterialsResult> {
-  const { userId } = await requireComprasAccess("compras-materias");
+  const { userId, profile } = await requireComprasAccess("compras-materias");
   const parsed = countSchema.safeParse(input);
   if (!parsed.success) return { error: "Contagem inválida." };
 
@@ -40,6 +42,7 @@ export async function saveMaterialCount(input: unknown): Promise<MaterialsResult
   // sem permissão no Compras o banco não dá erro: simplesmente não grava nenhuma linha
   if (error || !data || data.length === 0) return { error: "Não foi possível salvar. Verifique se você tem acesso ao menu Compras." };
 
+  await recordCountNotice({ kind: "materias", date: parsed.data.date, authorId: userId, authorName: firstName(profile.full_name, profile.email), items: data.length });
   return { saved: data.length };
 }
 
