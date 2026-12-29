@@ -243,6 +243,7 @@ export function StockCountForm({
         id: r.id,
         name: r.name,
         unit: units[r.id] ?? r.unit,
+        boxes: hasValue ? Number(raw) : null,
         stock: hasValue ? stockUnits(Number(raw), per) : null,
         min,
       };

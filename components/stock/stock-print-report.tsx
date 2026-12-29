@@ -5,10 +5,17 @@ import { coverageOf, type CoverageLevel } from "@/lib/stock/coverage";
 import { formatBrDate } from "@/lib/dates";
 import { stockPrintLayout } from "@/lib/stock/print-layout";
 
-export type PrintRow = { id: string; name: string; unit: string; stock: number | null; min: number };
+export type PrintRow = { id: string; name: string; unit: string; boxes: number | null; stock: number | null; min: number };
 export type PrintGroup = { sectorName: string; rows: PrintRow[] };
 
 const fmt = (n: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(n);
+
+/** A folha mostra o estoque em caixas; só a Cozinha continua na quantidade (kg, und). */
+function stockLabel(sectorName: string, row: PrintRow) {
+  if (row.stock === null || row.boxes === null) return "—";
+  if (sectorName === "Cozinha") return `${fmt(row.stock)} ${row.unit}`;
+  return `${fmt(row.boxes)} ${row.boxes === 1 ? "caixa" : "caixas"}`;
+}
 
 // solid band per sector, as in the production schedule
 const SECTOR_BAND: Record<string, string> = {
@@ -98,7 +105,7 @@ export function StockPrintReport({ date, groups }: { date: string; groups: Print
                     >
                       <td className="py-px pl-1 pr-1.5 align-middle font-semibold leading-tight text-neutral-900">{row.name}</td>
                       <td className="whitespace-nowrap py-px pr-1.5 text-right align-middle font-bold tabular-nums text-neutral-900">
-                        {row.stock === null ? "—" : `${fmt(row.stock)} ${row.unit}`}
+                        {stockLabel(group.sectorName, row)}
                       </td>
                       <td className="w-[42%] py-px pr-1 align-middle">
                         <div className="flex items-center gap-1">
