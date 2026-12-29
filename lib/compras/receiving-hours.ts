@@ -5,11 +5,8 @@
 export const RECEIVING_HOURS_KEY = "factory_receiving_hours";
 /** Um texto só, editável na tela; o que estiver entre *asteriscos* sai em negrito, e um asterisco solto sai como está. */
 export const DEFAULT_RECEIVING_HOURS = [
-  "Pedido Fabrica Osorio de Paiva",
-  "Fatura: 11.163.965/0008-98",
-  "Entrega: Osorio de Paiva: 6554",
-  "* *Horário de entrega fábrica:*",
-  "*Seg a Sex* 08 as 12:00 | 13:00 as 16:00",
+  "Pedido Fabrica Osorio de Paiva · Fatura: 11.163.965/0008-98 · Entrega: Osorio de Paiva: 6554",
+  "* *Horário de entrega fábrica:* *Seg a Sex* 08 as 12:00 | 13:00 as 16:00",
 ].join("\n");
 export const MAX_RECEIVING_HOURS = 600;
 

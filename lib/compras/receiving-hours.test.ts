@@ -24,7 +24,9 @@ describe("horários de recebimento da fábrica", () => {
     );
   });
 
-  it("o rodapé padrão sai com um asterisco antes do título do horário", () => {
-    expect(receivingHoursHtml(DEFAULT_RECEIVING_HOURS)).toContain("<br>* <b>Horário de entrega fábrica:</b><br><b>Seg a Sex</b> 08 as 12:00");
+  it("o rodapé padrão ocupa duas linhas, com um asterisco antes do título do horário", () => {
+    const html = receivingHoursHtml(DEFAULT_RECEIVING_HOURS);
+    expect(html.split("<br>")).toHaveLength(2);
+    expect(html).toContain("<br>* <b>Horário de entrega fábrica:</b> <b>Seg a Sex</b> 08 as 12:00");
   });
 });
