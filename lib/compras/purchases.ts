@@ -243,3 +243,18 @@ export function staysInReceiving(
   if (fullList || item.status !== "recebido") return true;
   return !!item.receivedAt && dateToFortalezaISO(new Date(item.receivedAt)) >= today;
 }
+
+/**
+ * O aviso de atraso aparece de novo? Fechado, ele só volta no dia seguinte ou quando outro item entra em atraso.
+ * \`stored\` é o que foi guardado no aparelho ao fechar.
+ */
+export function shouldAlertLate(stored: string | null, today: string, ids: string[]): boolean {
+  if (ids.length === 0) return false;
+  try {
+    const seen = JSON.parse(stored ?? "null") as { day?: string; ids?: string[] } | null;
+    if (!seen || seen.day !== today) return true;
+    return ids.some((id) => !seen.ids?.includes(id));
+  } catch {
+    return true;
+  }
+}

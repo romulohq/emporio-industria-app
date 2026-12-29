@@ -16,7 +16,17 @@ const OPTIONS: { value: Decision; label: string; effect: string }[] = [
 ];
 
 /** O que fazer com um item de um pedido anterior que não chegou, direto do Recebimento em tempo real. */
-export function DecisionModal({ item, today, onClose, onSaved }: { item: ReceivingItem; today: string; onClose: () => void; onSaved: () => void }) {
+export function DecisionModal({
+  item,
+  today,
+  onClose,
+  onSaved,
+}: {
+  item: Pick<ReceivingItem, "id" | "name" | "supplierName" | "purchaseDate">;
+  today: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [decision, setDecision] = useState<Decision | null>(null);
   const [date, setDate] = useState(addDaysISO(today, 1));
   const [note, setNote] = useState("");
