@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardIcon } from "@/components/ui/card";
-import { AlertTriangle, ArrowUpDown, CalendarCheck, Check, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, CalendarCheck, CheckCheck, PackageCheck, Pencil, Phone, Search, Truck, X, PackageX } from "lucide-react";
 import { setReceivingStatus, updateReceivingItem } from "@/app/(app)/compras/materias-primas/recebimento/actions";
 import { STATUS_LABEL, daysLate, dueDate, groupBySupplier, isLate, needsDecision, receivedDifference, receivingStats, withNewQuantity, type ReceivingItem } from "@/lib/compras/purchases";
 import { parseQuantity } from "@/lib/compras/stock-materials";
@@ -274,9 +274,10 @@ export function ReceivingBoard({
                     <button
                       type="button"
                       onClick={() => setStatus(pendingIds, "recebido")}
-                      className="inline-flex items-center gap-1 rounded-md border border-green-300 bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-800 hover:bg-green-100"
+                      title="Marcar como recebidos todos os itens aguardando deste fornecedor"
+                      className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:border-neutral-400 hover:text-neutral-900"
                     >
-                      <Check className="h-3 w-3" />
+                      <CheckCheck className="h-3 w-3" />
                       Receber tudo
                     </button>
                   )}

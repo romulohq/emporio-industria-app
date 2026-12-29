@@ -1,5 +1,7 @@
 import { requireMenuAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { RECEIVING_HOURS_KEY, parseReceivingHours } from "@/lib/compras/receiving-hours";
 import { displayName } from "@/lib/compras/stock-materials";
 import { fortalezaDateISO } from "@/lib/dates";
 import { loadOpenIncidents } from "@/lib/compras/incidents";
@@ -117,9 +119,12 @@ export default async function RelatorioDeComprasPage() {
 
   if (rows.length === 0) return <p className="text-sm text-neutral-500">Nenhum item cadastrado na lista de matérias-primas ainda.</p>;
   const canEditQuantity = await canEditPurchaseQuantity(userId);
+  // vale para quem tem o menu Compras, administrador ou não
+  const { data: hoursSetting } = await createAdminClient().from("app_settings").select("value").eq("key", RECEIVING_HOURS_KEY).maybeSingle();
   return (
     <PurchaseReport
       canEditQuantity={canEditQuantity}
+      receivingHours={parseReceivingHours(hoursSetting?.value as string | undefined)}
       // a tela recomeça do que veio do servidor quando o estoque é atualizado ou uma devolutiva é registrada
       key={`${cycle?.id ?? "sem"}-${locked ? "t" : "l"}-${cycle?.stock_refreshed_at ?? ""}-${resolvedViews.length}-${order.items.length}`}
       rows={rows}

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireComprasAccess } from "@/lib/auth/get-session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { MAX_RECEIVING_HOURS, RECEIVING_HOURS_KEY } from "@/lib/compras/receiving-hours";
 import { addDaysISO, fortalezaDateISO } from "@/lib/dates";
 import { incidentKind, pendingQuantity, pendingRedo, resolutionsFor } from "@/lib/compras/cycle";
 import { canEditPurchaseQuantity } from "@/lib/compras/quantity-editors";
@@ -84,6 +86,20 @@ export async function saveDraftItems(input: unknown): Promise<PurchaseResult> {
       .upsert(ids.map((material_id) => ({ material_id, supplier_id: patch.supplier_id as string })), { onConflict: "material_id,supplier_id", ignoreDuplicates: true });
   }
   return { saved: data.length };
+}
+
+/** Salva os horários de recebimento da fábrica que saem na impressão do pedido, com quem atualizou por último. */
+export async function saveReceivingHours(input: unknown): Promise<PurchaseResult> {
+  const { profile } = await requireComprasAccess("compras-materias");
+  const parsed = z.object({ text: z.string().trim().max(MAX_RECEIVING_HOURS) }).safeParse(input);
+  if (!parsed.success) return { error: "Texto inválido." };
+  const now = new Date().toISOString();
+  const value = JSON.stringify({ text: parsed.data.text, updatedAt: now, updatedBy: firstName(profile.full_name, profile.email) });
+  // app_settings só aceita administrador no banco: o acesso ao menu Compras já foi conferido acima
+  const { error } = await createAdminClient().from("app_settings").upsert({ key: RECEIVING_HOURS_KEY, value, updated_at: now });
+  if (error) return { error: "Não foi possível salvar os horários." };
+  revalidatePath("/compras/materias-primas/relatorio");
+  return {};
 }
 
 /** Finaliza as compras: o que já foi pedido (com fornecedor) vira uma compra e vai para o Recebimento em tempo real. */

@@ -12,6 +12,8 @@ import { groupMaterials, parseQuantity } from "@/lib/compras/stock-materials";
 import { HoverHelp, NewPurchaseButton, RefreshStockButton, UnlockLink } from "@/components/compras/purchase-cycle-ui";
 import { OrderMenu, type OrderItemView } from "@/components/compras/order-editor";
 import { groupOrderForPrint, inOrder, orderProgress, supplierOrderText } from "@/lib/compras/purchases";
+import { receivingHoursHtml, type ReceivingHours } from "@/lib/compras/receiving-hours";
+import { ReceivingHoursButton } from "@/components/compras/receiving-hours-button";
 
 export type ReportRow = {
   id: string;
@@ -71,6 +73,7 @@ export function PurchaseReport({
   order,
   incidents,
   canEditQuantity,
+  receivingHours,
 }: {
   rows: ReportRow[];
   suppliers: SupplierOption[];
@@ -84,6 +87,8 @@ export function PurchaseReport({
   incidents: React.ReactNode;
   /** só algumas pessoas alteram a quantidade do pedido já enviado */
   canEditQuantity: boolean;
+  /** horários de recebimento da fábrica: saem na impressão, embaixo de cada fornecedor */
+  receivingHours: ReceivingHours;
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>(initialDrafts);
@@ -286,6 +291,7 @@ export function PurchaseReport({
     const groups = groupOrderForPrint(items, (id) => supplierById.get(id)?.name ?? "Fornecedor");
     const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const today = new Date().toLocaleDateString("pt-BR");
+    const hours = receivingHoursHtml(receivingHours.text);
     const body = groups
       .map((g) => {
         const sup = g.supplierId ? supplierById.get(g.supplierId) : null;
@@ -293,7 +299,7 @@ export function PurchaseReport({
         const lines = g.items
           .map((i) => `<tr><td>${esc(i.name)}</td><td class="q">${i.quantity !== null ? esc(fmt(i.quantity) + (i.unit ? " " + i.unit : "")) : "—"}</td></tr>`)
           .join("");
-        return `<section><h2>${esc(g.supplierName)}<small>${esc(contact)}</small></h2><table>${lines}</table></section>`;
+        return `<section><h2>${esc(g.supplierName)}<small>${esc(contact)}</small></h2><table>${lines}</table>${g.supplierId ? hours : ""}</section>`;
       })
       .join("");
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pedido de compras</title><style>
@@ -303,6 +309,7 @@ export function PurchaseReport({
       h2{font-size:14px;margin:0 0 6px;padding-bottom:4px;border-bottom:2px solid #171717}
       h2 small{font-weight:normal;color:#737373;margin-left:10px;font-size:12px}
       table{width:100%;border-collapse:collapse}td{padding:5px 2px;border-bottom:1px solid #e5e5e5}.q{text-align:right;white-space:nowrap;width:30%}
+      .h{margin:6px 2px 0;font-size:12px;line-height:1.5;color:#404040}
     </style></head><body><h1>Pedido de compras</h1><p class="d">${today}</p>${body}</body></html>`;
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
@@ -497,6 +504,7 @@ export function PurchaseReport({
           <Truck className="h-4 w-4" />
           Agrupar por fornecedor
         </button>
+        <ReceivingHoursButton hours={receivingHours} />
         <span className="md:hidden">
           <BulkActionsMenu actions={bulkActions} onRun={(ids, patch) => apply(ids, patch)} label="Ações em massa" />
         </span>
