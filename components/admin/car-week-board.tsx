@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeftRight, ArrowUp, CookingPot, MoreVertical, Plus, Truck, X } from "lucide-react";
 import { WEEKDAY_ORDER, WEEKDAY_LABELS, PERIOD_LABELS, PERIOD_ORDER } from "@/lib/format/labels";
 import { BRAND_ACCENT, BRAND_LABEL, BRANDS, storeBrandOf } from "@/lib/stores/brand";
@@ -15,6 +16,9 @@ const CAR_TONE: Record<number, { badge: string; stripe: string }> = {
   1: { badge: "bg-gradient-to-br from-[#8b7cf6] to-[#6b5be6]", stripe: "from-[#6b5be6] to-[#a99df7]" },
   2: { badge: "bg-gradient-to-br from-orange-500 to-orange-600", stripe: "from-orange-600 to-orange-300" },
 };
+
+/** Altura que o menu precisa abaixo do botão, contando a barra de salvar presa no pé da tela. */
+const MENU_ROOM = 230;
 
 const EXACT_COLORS = "[-webkit-print-color-adjust:exact] [print-color-adjust:exact]";
 
@@ -50,17 +54,47 @@ export function CarWeekBoard({
   onMoveToCar: (car: number, target: number, day: Weekday, period: DeliveryPeriod, storeId: string) => void;
   onAdd: (car: number, day: Weekday, storeId: string) => void;
 }) {
-  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ key: string; style: CSSProperties } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!openRow) return;
-    function onClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpenRow(null);
+    if (!menu) return;
+    const close = () => setMenu(null);
+    function onPointerDown(e: MouseEvent) {
+      const target = e.target as Element;
+      // o próprio botão dos três pontinhos abre e fecha sozinho
+      if (!menuRef.current?.contains(target) && !target.closest("[data-store-menu]")) close();
     }
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [openRow]);
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") close();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    // o menu fica preso à tela: se a página rolar ou mudar de tamanho, ele fecha
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
+
+  /** O menu é desenhado por cima de tudo (fora da grade), abaixo do botão ou, sem espaço, acima dele. */
+  function toggleMenu(key: string, button: HTMLElement) {
+    if (menu?.key === key) return setMenu(null);
+    const rect = button.getBoundingClientRect();
+    const up = window.innerHeight - rect.bottom < MENU_ROOM;
+    setMenu({
+      key,
+      style: {
+        // na primeira coluna de uma tela estreita o menu (192px) não pode sair pela esquerda
+        right: Math.min(document.documentElement.clientWidth - rect.right, document.documentElement.clientWidth - 200),
+        ...(up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+      },
+    });
+  }
 
   function menuItem(icon: ReactNode, label: string, action: () => void, className = "text-neutral-700 hover:bg-neutral-50") {
     return (
@@ -68,7 +102,7 @@ export function CarWeekBoard({
         type="button"
         onClick={() => {
           action();
-          setOpenRow(null);
+          setMenu(null);
         }}
         className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs ${className}`}
       >
@@ -169,13 +203,13 @@ export function CarWeekBoard({
                                   const name = storeName(storeId);
                                   const brand = storeBrandOf(name);
                                   const rowKey = `${car}:${day}:${period}:${storeId}`;
-                                  const isOpen = openRow === rowKey;
+                                  const isOpen = menu?.key === rowKey;
                                   const marked = cookChill.has(`${day}:${storeId}`);
                                   order += 1;
                                   return (
                                     <li
                                       key={storeId}
-                                      className={`group relative ${isOpen ? "z-30" : ""} flex items-center gap-1.5 rounded-lg border bg-white py-1.5 pl-1.5 pr-0.5 shadow-[0_1px_2px_rgba(20,16,50,0.05)] transition hover:-translate-y-px hover:shadow-md print:rounded-[1mm] print:py-[0.8mm] print:shadow-none ${EXACT_COLORS} ${brand === "cafe" ? "border-[#858a6c]/30 bg-gradient-to-r from-[#f4f1e8] to-white" : "border-neutral-200/80"}`}
+                                      className={`group flex items-center gap-1.5 rounded-lg border bg-white py-1.5 pl-1.5 pr-0.5 shadow-[0_1px_2px_rgba(20,16,50,0.05)] transition hover:-translate-y-px hover:shadow-md print:rounded-[1mm] print:py-[0.8mm] print:shadow-none ${EXACT_COLORS} ${brand === "cafe" ? "border-[#858a6c]/30 bg-gradient-to-r from-[#f4f1e8] to-white" : "border-neutral-200/80"}`}
                                     >
                                       <span
                                         className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white print:h-[3.4mm] print:w-[3.4mm] print:text-[2.2mm] ${EXACT_COLORS}`}
@@ -205,17 +239,20 @@ export function CarWeekBoard({
                                       )}
                                       <button
                                         type="button"
-                                        onClick={() => setOpenRow(isOpen ? null : rowKey)}
+                                        data-store-menu
+                                        aria-expanded={isOpen}
+                                        onClick={(e) => toggleMenu(rowKey, e.currentTarget)}
                                         className="shrink-0 rounded-md p-0.5 text-neutral-300 transition group-hover:text-neutral-500 hover:bg-neutral-100 print:hidden"
                                         aria-label={`Opções de ${name}`}
                                       >
                                         <MoreVertical className="h-3.5 w-3.5" />
                                       </button>
 
-                                      {isOpen && (
+                                      {isOpen && createPortal(
                                         <div
                                           ref={menuRef}
-                                          className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-neutral-200 bg-white py-1 shadow-xl"
+                                          style={menu.style}
+                                          className="fixed z-50 w-48 rounded-xl border border-neutral-200 bg-white py-1 shadow-xl"
                                         >
                                           {menuItem(<ArrowUp className="h-3.5 w-3.5" />, "Mover para cima", () => onMoveUp(car, day, period, index))}
                                           {menuItem(<ArrowDown className="h-3.5 w-3.5" />, "Mover para baixo", () => onMoveDown(car, day, period, index))}
@@ -232,7 +269,8 @@ export function CarWeekBoard({
                                             () => onRemove(car, day, period, index),
                                             "text-red-600 hover:bg-red-50"
                                           )}
-                                        </div>
+                                        </div>,
+                                        document.body
                                       )}
                                     </li>
                                   );
