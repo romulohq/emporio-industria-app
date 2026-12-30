@@ -2,8 +2,10 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fortalezaDateISO, weekdayOfISODate } from "@/lib/dates";
 import { byPosition, orderFixedStops, type FixedStop } from "@/lib/logistics/stops";
+import { CARS, carName, carOrder } from "@/lib/logistics/cars";
 import type {
   DeliveryRoute,
+  LogisticsCar,
   LogisticsDriver,
   LogisticsStop,
   LogisticsTrip,
@@ -56,6 +58,27 @@ export async function fixedStopsOfRoute(admin: Admin, routeId: string, dateISO: 
   );
 }
 
+/** As paradas de um carro num dia da semana, na ordem da aba "Todas as marcas" de Rotas (só leitura). */
+export async function fixedStopsOfCar(admin: Admin, car: number, dateISO: string): Promise<FixedStop[]> {
+  const stores = await osorioStores(admin);
+  if (stores.length === 0) return [];
+  const { data: days } = await admin
+    .from("store_delivery_days")
+    .select("*")
+    .eq("weekday", weekdayOfISODate(dateISO))
+    .eq("car", car)
+    .in("store_id", stores.map((s) => s.id));
+  const nameById = new Map(stores.map((s) => [s.id, s.name]));
+  return orderFixedStops(
+    ((days ?? []) as StoreDeliveryDay[]).map((d) => ({
+      store_id: d.store_id,
+      name: nameById.get(d.store_id) ?? "?",
+      period: d.period,
+      position: carOrder(d),
+    }))
+  );
+}
+
 /** Grava as paradas da rota fixa numa viagem (a pré-montagem). */
 export async function insertFixedStops(admin: Admin, tripId: string, fixed: FixedStop[]) {
   if (fixed.length === 0) return;
@@ -65,23 +88,50 @@ export async function insertFixedStops(admin: Admin, tripId: string, fixed: Fixe
 }
 
 /**
- * Pré-monta a rota do dia: para cada rota da Osório que tem paradas naquele dia da semana e ainda não tem viagem,
- * cria a viagem com as paradas da rota fixa. Só de hoje em diante (dias passados mostram o que já existia).
+ * Pré-monta a rota do dia: para cada carro que tem paradas naquele dia da semana e ainda não tem viagem, cria a viagem
+ * com as paradas, o motorista e o veículo fixos do carro. Só de hoje em diante (dias passados mostram o que já existia).
  * A viagem criada é uma cópia: depois disso editar a viagem não toca nas rotas fixas.
- * Rotas que o administrador excluiu daquele dia (logistics_dismissed_trips) não são montadas de novo.
+ * Carros que o administrador excluiu daquele dia (logistics_dismissed_trips) não são montados de novo.
  */
 export async function ensureDayTrips(admin: Admin, dateISO: string) {
   if (dateISO < fortalezaDateISO()) return;
-  const { data: dismissed } = await admin.from("logistics_dismissed_trips").select("route_id").eq("trip_date", dateISO);
-  const dismissedIds = new Set(((dismissed ?? []) as { route_id: string }[]).map((d) => d.route_id));
-  for (const route of await osorioRoutes(admin)) {
-    if (dismissedIds.has(route.id)) continue; // o administrador tirou esta rota deste dia
-    const fixed = await fixedStopsOfRoute(admin, route.id, dateISO);
+  const { data } = await admin.from("logistics_trips").select("*").eq("trip_date", dateISO);
+  const trips = (data ?? []) as LogisticsTrip[];
+
+  // um dia montado antes das rotas por carro tem uma viagem por marca: se alguém já mexeu nela (motorista, veículo ou
+  // andamento), o dia fica como está; se não, ela dá lugar às viagens dos carros
+  const byBrand = trips.filter((t) => t.route_id);
+  if (byBrand.length > 0) {
+    const ids = byBrand.map((t) => t.id);
+    const { data: moved } = await admin.from("logistics_stops").select("id").in("trip_id", ids).neq("status", "pending").limit(1);
+    if ((moved ?? []).length > 0 || byBrand.some((t) => t.started_at || t.driver_id || t.vehicle_id)) return;
+    await admin.from("logistics_trips").delete().in("id", ids);
+  }
+
+  const [{ data: dismissed }, { data: cars }] = await Promise.all([
+    admin.from("logistics_dismissed_trips").select("car").eq("trip_date", dateISO),
+    admin.from("logistics_cars").select("*"),
+  ]);
+  const dismissedCars = new Set(((dismissed ?? []) as { car: number | null }[]).map((d) => d.car));
+  for (const car of CARS) {
+    if (dismissedCars.has(car) || trips.some((t) => t.car === car)) continue;
+    const fixed = await fixedStopsOfCar(admin, car, dateISO);
     if (fixed.length === 0) continue;
-    // duas pessoas abrindo o dia ao mesmo tempo: a restrição (data, rota) deixa só uma criar
+    const defaults = ((cars ?? []) as LogisticsCar[]).find((c) => c.car === car);
+    // duas pessoas abrindo o dia ao mesmo tempo: a restrição (data, carro) deixa só uma criar
     const { data: created } = await admin
       .from("logistics_trips")
-      .upsert({ trip_date: dateISO, route_id: route.id }, { onConflict: "trip_date,route_id", ignoreDuplicates: true })
+      .upsert(
+        {
+          trip_date: dateISO,
+          car,
+          name: carName(car),
+          route_id: null,
+          driver_id: defaults?.driver_id ?? null,
+          vehicle_id: defaults?.vehicle_id ?? null,
+        },
+        { onConflict: "trip_date,car", ignoreDuplicates: true }
+      )
       .select("id");
     if (created && created.length > 0) await insertFixedStops(admin, created[0].id as string, fixed);
   }
@@ -96,13 +146,14 @@ export type DayTrip = {
   vehicle: LogisticsVehicle | null;
 };
 
-/** Rotas fixas que o administrador tirou deste dia (podem ser restauradas). */
-export async function dismissedRoutes(admin: Admin, dateISO: string): Promise<{ routeId: string; name: string }[]> {
-  const { data } = await admin.from("logistics_dismissed_trips").select("route_id").eq("trip_date", dateISO);
-  const ids = new Set(((data ?? []) as { route_id: string }[]).map((d) => d.route_id));
-  if (ids.size === 0) return [];
-  return (await osorioRoutes(admin)).filter((r) => ids.has(r.id)).map((r) => ({ routeId: r.id, name: r.name }));
+/** Carros que o administrador tirou deste dia (podem ser restaurados). */
+export async function dismissedCars(admin: Admin, dateISO: string): Promise<{ car: number; name: string }[]> {
+  const { data } = await admin.from("logistics_dismissed_trips").select("car").eq("trip_date", dateISO);
+  const cars = new Set(((data ?? []) as { car: number | null }[]).map((d) => d.car));
+  return CARS.filter((car) => cars.has(car)).map((car) => ({ car, name: carName(car) }));
 }
+
+const tripRank = (trip: LogisticsTrip) => (trip.car ? 0 : trip.route_id ? 1 : 2);
 
 /** Tudo do dia: viagens com paradas, motorista e veículo, mais as listas para escolher. */
 export async function loadDay(admin: Admin, dateISO: string) {
@@ -138,7 +189,7 @@ export async function loadDay(admin: Admin, dateISO: string) {
   const dayTrips: DayTrip[] = tripList
     .map((trip) => ({
       trip,
-      routeName: trip.route_id ? (routeName.get(trip.route_id) ?? "Rota") : (trip.name ?? "Rota extra"),
+      routeName: trip.route_id ? (routeName.get(trip.route_id) ?? "Rota") : (trip.name ?? (trip.car ? carName(trip.car) : "Rota extra")),
       stops: byPosition(stopList.filter((s) => s.trip_id === trip.id)).map((s) => ({
         ...s,
         name: s.store_id ? (storeName.get(s.store_id) ?? "Loja") : (s.label ?? "Parada avulsa"),
@@ -146,8 +197,13 @@ export async function loadDay(admin: Admin, dateISO: string) {
       driver: trip.driver_id ? (driverById.get(trip.driver_id) ?? null) : null,
       vehicle: trip.vehicle_id ? (vehicleById.get(trip.vehicle_id) ?? null) : null,
     }))
-    // rotas fixas primeiro, depois as extras (na ordem em que foram criadas)
-    .sort((a, b) => Number(!a.trip.route_id) - Number(!b.trip.route_id) || (a.trip.route_id ? a.routeName.localeCompare(b.routeName) : a.trip.created_at.localeCompare(b.trip.created_at)));
+    // os carros primeiro, depois as antigas por marca e por fim as extras (na ordem em que foram criadas)
+    .sort(
+      (a, b) =>
+        tripRank(a.trip) - tripRank(b.trip) ||
+        (a.trip.car ?? 0) - (b.trip.car ?? 0) ||
+        (a.trip.route_id ? a.routeName.localeCompare(b.routeName) : a.trip.created_at.localeCompare(b.trip.created_at))
+    );
 
   return { routes, trips: dayTrips, drivers: driverList, vehicles: vehicleList };
 }

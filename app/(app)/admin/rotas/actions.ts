@@ -12,6 +12,8 @@ import { regenerateSectorDayOrder } from "@/lib/orders/regenerate-day-order";
 import { relinkStoreReports, acknowledgeLateReportsForRegeneration } from "@/lib/orders/relink-store-reports";
 import { slugify } from "@/lib/format/slugify";
 import { parseBrand } from "@/lib/stores/brand";
+import { fortalezaDateISO } from "@/lib/dates";
+import { z } from "zod";
 import type { StoreDeliveryDay, Weekday } from "@/lib/types/database.types";
 
 export type FormState = { error?: string } | undefined;
@@ -142,6 +144,41 @@ export async function saveUnitSchedule(formData: FormData) {
     }
     redirect(`/admin/rotas/revisar-impacto?${params.toString()}`);
   }
+}
+
+const optionalId = z.preprocess((v) => (v === "" || v == null ? null : v), z.string().uuid().nullable());
+
+/**
+ * Motorista e veículo fixos de um carro. As viagens de hoje em diante que ainda não saíram e estavam com o padrão
+ * antigo passam para o novo; o que foi trocado à mão para um dia fica como está.
+ */
+export async function saveCarDefaults(formData: FormData) {
+  await requireAreaAccess("rotas");
+  const parsed = z
+    .object({ car: z.coerce.number().int().min(1).max(2), driver_id: optionalId, vehicle_id: optionalId })
+    .safeParse({ car: formData.get("car"), driver_id: formData.get("driver_id"), vehicle_id: formData.get("vehicle_id") });
+  if (!parsed.success) return;
+  const admin = createAdminClient();
+  const { car } = parsed.data;
+
+  const { data: before } = await admin.from("logistics_cars").select("*").eq("car", car).maybeSingle();
+  const { error } = await admin.from("logistics_cars").upsert(parsed.data, { onConflict: "car" });
+  if (error) return;
+
+  for (const field of ["driver_id", "vehicle_id"] as const) {
+    const previous = before?.[field] ?? null;
+    const next = parsed.data[field];
+    if (previous === next) continue;
+    const query = admin
+      .from("logistics_trips")
+      .update(field === "driver_id" ? { driver_id: next } : { vehicle_id: next })
+      .eq("car", car)
+      .gte("trip_date", fortalezaDateISO())
+      .is("started_at", null);
+    await (previous ? query.eq(field, previous) : query.is(field, null));
+  }
+
+  revalidatePath("/logistica", "layout");
 }
 
 /** Applies (regenerates) the day orders flagged as impacted by a route/schedule change. */

@@ -1,46 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, ArrowDown, CookingPot, MoreVertical, Printer, X } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowLeftRight, CookingPot, MoreVertical, Printer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { WEEKDAY_ORDER, WEEKDAY_LABELS, PERIOD_LABELS, PERIOD_ORDER } from "@/lib/format/labels";
 import type { DeliveryPeriod, Weekday } from "@/lib/types/database.types";
 import { storeBrandOf } from "@/lib/stores/brand";
-import type { ScheduleEntry } from "@/lib/validations/delivery-schedule";
+import { CARS, carName } from "@/lib/logistics/cars";
+import { buildGroups, cookChillKeys, toEntries, type DaySchedule, type Groups, type InitialEntry } from "@/lib/stores/schedule-groups";
 
 type StoreOption = { id: string; name: string };
-type DaySchedule = Record<DeliveryPeriod, string[]>;
-type WeekSchedule = Record<Weekday, DaySchedule>;
-
-function emptyWeek(): WeekSchedule {
-  const week = {} as WeekSchedule;
-  for (const day of WEEKDAY_ORDER) week[day] = { morning: [], afternoon: [] };
-  return week;
-}
-
-function buildWeek(entries: ScheduleEntry[]): WeekSchedule {
-  const w = emptyWeek();
-  const byDay = new Map<string, ScheduleEntry[]>();
-  for (const entry of entries) {
-    const key = `${entry.weekday}:${entry.period}`;
-    const list = byDay.get(key) ?? [];
-    list.push(entry);
-    byDay.set(key, list);
-  }
-  for (const day of WEEKDAY_ORDER) {
-    for (const period of PERIOD_ORDER) {
-      const list = (byDay.get(`${day}:${period}`) ?? []).sort((a, b) => a.position - b.position);
-      w[day][period] = list.map((e) => e.store_id);
-    }
-  }
-  return w;
-}
-
 export function WeeklyScheduleEditor({
   unitId,
   brand,
+  byCar = false,
+  carHeaders,
   cookChillEnabled = false,
   stores,
   initialEntries,
@@ -49,24 +25,31 @@ export function WeeklyScheduleEditor({
   unitId: string;
   /** Osório: o editor mostra só as lojas de uma marca, e salvar mexe só nelas */
   brand?: string;
+  /** Osório, aba "Todas as marcas": as duas marcas juntas, com uma grade para cada carro */
+  byCar?: boolean;
+  /** o que vai ao lado do título de cada carro (motorista e veículo fixos) */
+  carHeaders?: Record<number, ReactNode>;
   /** só a Fábrica Osório tem Cook & Chill: nas outras rotas (Rui Barbosa) a grade não mostra nada disso */
   cookChillEnabled?: boolean;
   stores: StoreOption[];
-  initialEntries: ScheduleEntry[];
+  initialEntries: InitialEntry[];
   saveAction: (formData: FormData) => void | Promise<void>;
 }) {
   const router = useRouter();
-  const [week, setWeek] = useState<WeekSchedule>(() => buildWeek(initialEntries));
-  // Cook & Chill: dias (por loja) em que a loja recebe as proteínas do Cook & Chill
-  const [cookChill, setCookChill] = useState<Set<string>>(
-    () => new Set(initialEntries.filter((e) => e.cook_chill).map((e) => `${e.weekday}:${e.store_id}`))
-  );
-  const [initialWeekJson] = useState(() => JSON.stringify([buildWeek(initialEntries), [...cookChill].sort()]));
-
   const storeName = useMemo(() => {
     const map = new Map(stores.map((s) => [s.id, s.name]));
     return (id: string) => map.get(id) ?? "?";
   }, [stores]);
+  const carKeys: readonly number[] = byCar ? CARS : [1];
+
+  const [groups, setGroups] = useState<Groups>(() => buildGroups(initialEntries, byCar, storeName));
+  // Cook & Chill: dias (por loja) em que a loja recebe as proteínas do Cook & Chill
+  const [cookChill, setCookChill] = useState<Set<string>>(() => cookChillKeys(initialEntries));
+  // o que está salvo (muda quando o servidor devolve a grade depois de salvar)
+  const savedJson = useMemo(
+    () => JSON.stringify(toEntries(buildGroups(initialEntries, byCar, storeName), byCar, cookChillKeys(initialEntries))),
+    [initialEntries, byCar, storeName]
+  );
 
   const [openRow, setOpenRow] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -82,40 +65,38 @@ export function WeeklyScheduleEditor({
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, [openRow]);
 
-  function moveUp(day: Weekday, period: DeliveryPeriod, index: number) {
-    setWeek((prev) => {
-      const next = { ...prev, [day]: { morning: [...prev[day].morning], afternoon: [...prev[day].afternoon] } };
-      if (index > 0) {
-        const arr = next[day][period];
-        [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
-      } else if (period === "afternoon") {
-        const [item] = next[day].afternoon.splice(0, 1);
-        next[day].morning.push(item);
-      }
-      return next;
+  /** Muda um dia de um carro sem tocar no resto. */
+  function changeDay(car: number, day: Weekday, change: (next: DaySchedule) => void) {
+    setGroups((prev) => {
+      const next = { morning: [...prev[car][day].morning], afternoon: [...prev[car][day].afternoon] };
+      change(next);
+      return { ...prev, [car]: { ...prev[car], [day]: next } };
     });
   }
 
-  function moveDown(day: Weekday, period: DeliveryPeriod, index: number) {
-    setWeek((prev) => {
-      const next = { ...prev, [day]: { morning: [...prev[day].morning], afternoon: [...prev[day].afternoon] } };
-      const arr = next[day][period];
-      if (index < arr.length - 1) {
-        [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
-      } else if (period === "morning") {
-        const [item] = next[day].morning.splice(index, 1);
-        next[day].afternoon.unshift(item);
-      }
-      return next;
+  function moveUp(car: number, day: Weekday, period: DeliveryPeriod, index: number) {
+    changeDay(car, day, (next) => {
+      const arr = next[period];
+      if (index > 0) [arr[index - 1], arr[index]] = [arr[index], arr[index - 1]];
+      else if (period === "afternoon") next.morning.push(next.afternoon.splice(0, 1)[0]);
     });
   }
 
-  function removeFromDay(day: Weekday, period: DeliveryPeriod, index: number) {
-    setWeek((prev) => {
-      const arr = [...prev[day][period]];
-      arr.splice(index, 1);
-      return { ...prev, [day]: { ...prev[day], [period]: arr } };
+  function moveDown(car: number, day: Weekday, period: DeliveryPeriod, index: number) {
+    changeDay(car, day, (next) => {
+      const arr = next[period];
+      if (index < arr.length - 1) [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+      else if (period === "morning") next.afternoon.unshift(next.morning.splice(index, 1)[0]);
     });
+  }
+
+  function removeFromDay(car: number, day: Weekday, period: DeliveryPeriod, index: number) {
+    changeDay(car, day, (next) => next[period].splice(index, 1));
+  }
+
+  function moveToCar(car: number, target: number, day: Weekday, period: DeliveryPeriod, storeId: string) {
+    changeDay(car, day, (next) => (next[period] = next[period].filter((id) => id !== storeId)));
+    changeDay(target, day, (next) => (next[period] = [...next[period].filter((id) => id !== storeId), storeId]));
   }
 
   function toggleCookChill(day: Weekday, storeId: string) {
@@ -127,30 +108,17 @@ export function WeeklyScheduleEditor({
     });
   }
 
-  function addToDay(day: Weekday, storeId: string) {
+  function addToDay(car: number, day: Weekday, storeId: string) {
     if (!storeId) return;
-    setWeek((prev) => ({
-      ...prev,
-      [day]: { ...prev[day], morning: [...prev[day].morning, storeId] },
-    }));
+    changeDay(car, day, (next) => next.morning.push(storeId));
   }
 
-  const scheduleJson = useMemo(() => {
-    const entries: ScheduleEntry[] = [];
-    for (const day of WEEKDAY_ORDER) {
-      for (const period of PERIOD_ORDER) {
-        week[day][period].forEach((storeId, position) => {
-          entries.push({ store_id: storeId, weekday: day, period, position, cook_chill: cookChillEnabled && cookChill.has(`${day}:${storeId}`) });
-        });
-      }
-    }
-    return JSON.stringify(entries);
-  }, [week, cookChill, cookChillEnabled]);
-
-  const isDirty = useMemo(
-    () => JSON.stringify([week, [...cookChill].sort()]) !== initialWeekJson,
-    [week, cookChill, initialWeekJson]
+  const scheduleJson = useMemo(
+    () => JSON.stringify(toEntries(groups, byCar, cookChillEnabled ? cookChill : new Set())),
+    [groups, byCar, cookChill, cookChillEnabled]
   );
+
+  const isDirty = scheduleJson !== savedJson;
 
   // warn on browser-level navigation (tab close, refresh, typed URL)
   useEffect(() => {
@@ -222,126 +190,155 @@ export function WeeklyScheduleEditor({
           </Button>
         </div>
 
-        <div className="grid gap-2 overflow-x-auto pb-2 sm:grid-cols-7 print:grid-cols-7 print:gap-[2mm] print:overflow-visible print:pb-0">
-          {WEEKDAY_ORDER.map((day) => {
-            const assignedIds = new Set([...week[day].morning, ...week[day].afternoon]);
-            const available = stores.filter((s) => !assignedIds.has(s.id));
-
-            return (
-              <div key={day} className="min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white print:min-h-[120mm] print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[var(--sheet-line,#d9d5f7)]">
-                <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[var(--sheet-main,#6b5be6)] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
-                  {WEEKDAY_LABELS[day]}
+        {carKeys.map((car) => {
+          const week = groups[car];
+          return (
+            <section key={car} className="space-y-2">
+              {byCar && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <h3 className="text-sm font-semibold text-neutral-900">{carName(car)}</h3>
+                  {carHeaders?.[car]}
                 </div>
+              )}
+              <div className="grid gap-2 overflow-x-auto pb-2 sm:grid-cols-7 print:grid-cols-7 print:gap-[2mm] print:overflow-visible print:pb-0">
+                {WEEKDAY_ORDER.map((day) => {
+                  const assignedIds = new Set(carKeys.flatMap((k) => [...groups[k][day].morning, ...groups[k][day].afternoon]));
+                  const available = stores.filter((s) => !assignedIds.has(s.id));
 
-                {PERIOD_ORDER.map((period) => (
-                  <div key={period}>
-                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 print:border-[var(--sheet-soft-line,#e6e3fa)] print:bg-[var(--sheet-soft,#f3f1fd)] print:py-[0.8mm] print:text-[2.4mm] print:text-[var(--sheet-main,#6b5be6)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
-                      {PERIOD_LABELS[period]}
+                  return (
+                    <div key={day} className={`min-w-[150px] overflow-hidden rounded-lg border border-neutral-200 bg-white ${byCar ? "print:min-h-[60mm]" : "print:min-h-[120mm]"} print:min-w-0 print:break-inside-avoid print:rounded-[1.5mm] print:border-[var(--sheet-line,#d9d5f7)]`}>
+                      <div className="border-b border-neutral-100 bg-neutral-50 px-3 py-2 text-center text-xs font-semibold uppercase text-neutral-600 print:border-0 print:bg-[var(--sheet-main,#6b5be6)] print:py-[1.6mm] print:text-[3mm] print:tracking-wider print:text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+                        {WEEKDAY_LABELS[day]}
+                      </div>
+
+                      {PERIOD_ORDER.map((period) => (
+                        <div key={period}>
+                          <div className="border-b border-neutral-100 bg-neutral-50/60 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400 print:border-[var(--sheet-soft-line,#e6e3fa)] print:bg-[var(--sheet-soft,#f3f1fd)] print:py-[0.8mm] print:text-[2.4mm] print:text-[var(--sheet-main,#6b5be6)] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+                            {PERIOD_LABELS[period]}
+                          </div>
+                          <ul className="divide-y divide-neutral-100">
+                            {week[day][period].map((storeId, index) => {
+                              const cafe = !brand && storeBrandOf(storeName(storeId)) === "cafe";
+                              const rowKey = `${car}:${day}:${period}:${storeId}`;
+                              const isOpen = openRow === rowKey;
+                              return (
+                                <li
+                                  key={storeId}
+                                  // com as duas marcas juntas, as lojas do Café levam a faixa e o fundo do verde-oliva
+                                  // (em Todas as marcas na tela e no papel; no Rui só na folha impressa)
+                                  className={`relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm] ${cafe ? "print:border-l-[1mm] print:border-l-[#858a6c] print:bg-[#f4f1e8] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : ""} ${cafe && byCar ? "border-l-[3px] border-l-[#858a6c] bg-[#f4f1e8]" : ""}`}
+                                >
+                                  <span className="truncate print:overflow-visible print:whitespace-normal print:leading-tight">{storeName(storeId)}</span>
+                                  {cookChillEnabled && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleCookChill(day, storeId)}
+                                    aria-pressed={cookChill.has(`${day}:${storeId}`)}
+                                    title={cookChill.has(`${day}:${storeId}`) ? "Cook & Chill neste dia (clique para tirar)" : "Marcar Cook & Chill neste dia"}
+                                    className={
+                                      cookChill.has(`${day}:${storeId}`)
+                                        ? "ml-auto shrink-0 rounded bg-orange-100 p-0.5 text-orange-700 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+                                        : "ml-auto shrink-0 rounded p-0.5 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600 print:hidden"
+                                    }
+                                  >
+                                    <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
+                                    <span className="sr-only">Cook & Chill</span>
+                                  </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenRow(isOpen ? null : rowKey)}
+                                    className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 print:hidden"
+                                    aria-label="Opções da loja"
+                                  >
+                                    <MoreVertical className="h-3.5 w-3.5" />
+                                  </button>
+
+                                  {isOpen && (
+                                    <div
+                                      ref={menuRef}
+                                      className={`absolute right-1 z-10 w-48 rounded-md border border-neutral-200 bg-white py-1 shadow-lg ${period === "afternoon" ? "bottom-full mb-0.5" : "top-full mt-0.5"}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          moveUp(car, day, period, index);
+                                          setOpenRow(null);
+                                        }}
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-50"
+                                      >
+                                        <ArrowUp className="h-3.5 w-3.5" /> Mover para cima
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          moveDown(car, day, period, index);
+                                          setOpenRow(null);
+                                        }}
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-50"
+                                      >
+                                        <ArrowDown className="h-3.5 w-3.5" /> Mover para baixo
+                                      </button>
+                                      {byCar &&
+                                        CARS.filter((target) => target !== car).map((target) => (
+                                          <button
+                                            key={target}
+                                            type="button"
+                                            onClick={() => {
+                                              moveToCar(car, target, day, period, storeId);
+                                              setOpenRow(null);
+                                            }}
+                                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-50"
+                                          >
+                                            <ArrowLeftRight className="h-3.5 w-3.5" /> Passar para o {carName(target)}
+                                          </button>
+                                        ))}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          removeFromDay(car, day, period, index);
+                                          setOpenRow(null);
+                                        }}
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-red-600 hover:bg-red-50"
+                                      >
+                                        <X className="h-3.5 w-3.5" /> Remover
+                                      </button>
+                                    </div>
+                                  )}
+                                </li>
+                              );
+                            })}
+                            {week[day][period].length === 0 && (
+                              <li className="px-2 py-1.5 text-center text-xs text-neutral-400 print:py-[1mm] print:text-[var(--sheet-line,#c9c4f5)]">—</li>
+                            )}
+                          </ul>
+                        </div>
+                      ))}
+
+                      <div className="p-2 print:hidden">
+                        <Select
+                          value=""
+                          onChange={(e) => {
+                            addToDay(car, day, e.target.value);
+                            e.target.value = "";
+                          }}
+                          className="text-xs"
+                        >
+                          <option value="">+ adicionar loja</option>
+                          {available.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
                     </div>
-                    <ul className="divide-y divide-neutral-100">
-                      {week[day][period].map((storeId, index) => {
-                        const rowKey = `${day}:${period}:${storeId}`;
-                        const isOpen = openRow === rowKey;
-                        return (
-                          <li
-                            key={storeId}
-                            // Rui mistura as duas marcas: na folha impressa as lojas do Café saem com a faixa e o fundo do verde-oliva
-                            className={`relative flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-neutral-800 print:px-[1.6mm] print:py-[1.2mm] print:text-[2.9mm] ${!brand && storeBrandOf(storeName(storeId)) === "cafe" ? "print:border-l-[1mm] print:border-l-[#858a6c] print:bg-[#f4f1e8] [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : ""}`}
-                          >
-                            <span className="truncate print:overflow-visible print:whitespace-normal print:leading-tight">{storeName(storeId)}</span>
-                            {cookChillEnabled && (
-                            <button
-                              type="button"
-                              onClick={() => toggleCookChill(day, storeId)}
-                              aria-pressed={cookChill.has(`${day}:${storeId}`)}
-                              title={cookChill.has(`${day}:${storeId}`) ? "Cook & Chill neste dia (clique para tirar)" : "Marcar Cook & Chill neste dia"}
-                              className={
-                                cookChill.has(`${day}:${storeId}`)
-                                  ? "ml-auto shrink-0 rounded bg-orange-100 p-0.5 text-orange-700 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
-                                  : "ml-auto shrink-0 rounded p-0.5 text-neutral-300 hover:bg-neutral-100 hover:text-neutral-600 print:hidden"
-                              }
-                            >
-                              <CookingPot className="h-3.5 w-3.5 print:h-[3.2mm] print:w-[3.2mm]" />
-                              <span className="sr-only">Cook & Chill</span>
-                            </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setOpenRow(isOpen ? null : rowKey)}
-                              className="shrink-0 rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 print:hidden"
-                              aria-label="Opções da loja"
-                            >
-                              <MoreVertical className="h-3.5 w-3.5" />
-                            </button>
-
-                            {isOpen && (
-                              <div
-                                ref={menuRef}
-                                className="absolute right-1 top-full z-10 mt-0.5 w-40 rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    moveUp(day, period, index);
-                                    setOpenRow(null);
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-50"
-                                >
-                                  <ArrowUp className="h-3.5 w-3.5" /> Mover para cima
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    moveDown(day, period, index);
-                                    setOpenRow(null);
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-50"
-                                >
-                                  <ArrowDown className="h-3.5 w-3.5" /> Mover para baixo
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    removeFromDay(day, period, index);
-                                    setOpenRow(null);
-                                  }}
-                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-red-600 hover:bg-red-50"
-                                >
-                                  <X className="h-3.5 w-3.5" /> Remover
-                                </button>
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                      {week[day][period].length === 0 && (
-                        <li className="px-2 py-1.5 text-center text-xs text-neutral-400 print:py-[1mm] print:text-[var(--sheet-line,#c9c4f5)]">—</li>
-                      )}
-                    </ul>
-                  </div>
-                ))}
-
-                <div className="p-2 print:hidden">
-                  <Select
-                    value=""
-                    onChange={(e) => {
-                      addToDay(day, e.target.value);
-                      e.target.value = "";
-                    }}
-                    className="text-xs"
-                  >
-                    <option value="">+ adicionar loja</option>
-                    {available.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </section>
+          );
+        })}
 
         {cookChillEnabled && (
         <p className="flex items-center gap-1.5 text-xs text-neutral-500 print:text-[2.8mm] print:text-[#6b7390]">

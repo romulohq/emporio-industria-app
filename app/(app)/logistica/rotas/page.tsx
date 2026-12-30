@@ -8,7 +8,7 @@ import { DismissTripButton } from "@/components/logistics/dismiss-trip-button";
 import { TripAssignment } from "@/components/logistics/trip-assignment";
 import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
 import { WEEKDAY_LABELS } from "@/lib/format/labels";
-import { dismissedRoutes, ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
+import { dismissedCars, ensureDayTrips, loadDay, osorioStores, routeStores, type DayStop } from "@/lib/logistics/day";
 import { formatClock, pickDate } from "@/lib/logistics/format";
 import { mapsUrl } from "@/lib/logistics/geo";
 import type { LogisticsStopStatus } from "@/lib/types/database.types";
@@ -34,7 +34,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
   await ensureDayTrips(admin, date);
   const { routes, trips, drivers, vehicles } = await loadDay(admin, date);
   const storesByRoute = new Map(await Promise.all(routes.map(async (r) => [r.id, await routeStores(admin, r.id)] as const)));
-  const dismissed = date >= today ? await dismissedRoutes(admin, date) : [];
+  const dismissed = date >= today ? await dismissedCars(admin, date) : [];
   const allStores = trips.some((t) => !t.trip.route_id) ? await osorioStores(admin) : [];
 
   return (
@@ -71,8 +71,8 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
       </div>
 
       <p className="text-xs text-neutral-500">
-        Pré-montada a partir da rota cadastrada em Rotas. Mudar a ordem ou acrescentar paradas aqui vale só para este dia:
-        as rotas fixas do sistema não mudam.
+        Pré-montada a partir da aba Todas as marcas, em Rotas (Carro 1 e Carro 2). Mudar a ordem ou acrescentar paradas
+        aqui vale só para este dia: as rotas fixas do sistema não mudam.
       </p>
 
       <form action={createExtraTrip} className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3">
@@ -93,7 +93,7 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
 
       {trips.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-neutral-300 bg-white px-6 py-10 text-center text-sm text-neutral-500">
-          {date < today ? "Nenhuma rota foi montada para este dia." : "Nenhuma rota da Osório tem entrega neste dia."}
+          {date < today ? "Nenhuma rota foi montada para este dia." : "Nenhum carro tem entrega neste dia."}
         </p>
       ) : (
         trips.map(({ trip, routeName, stops }) => {
@@ -117,11 +117,11 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
                     .filter((v) => v.active || v.id === trip.vehicle_id)
                     .map((v) => ({ id: v.id, label: [v.name, v.plate].filter(Boolean).join(" · ") + (v.active ? "" : " (inativo)") }))}
                 />
-                {trip.route_id ? (
+                {trip.car || trip.route_id ? (
                   <div className="ml-auto flex items-center gap-2">
                     <form action={resetTrip}>
                       <input type="hidden" name="trip_id" value={trip.id} />
-                      <button type="submit" className={smallButton} title="Volta para a ordem da rota cadastrada em Rotas">
+                      <button type="submit" className={smallButton} title="Volta para as lojas e a ordem cadastradas em Rotas">
                         <RotateCcw className="h-3.5 w-3.5" />
                         Restaurar rota padrão
                       </button>
@@ -178,15 +178,15 @@ export default async function RotasDoDiaPage({ searchParams }: { searchParams: P
 
       {profile.is_admin && dismissed.length > 0 && (
         <div className="rounded-2xl border border-dashed border-neutral-300 bg-white px-5 py-3">
-          <p className="text-xs font-medium text-neutral-500">Rotas padrão tiradas deste dia</p>
+          <p className="text-xs font-medium text-neutral-500">Carros tirados deste dia</p>
           <ul className="mt-2 space-y-1.5">
             {dismissed.map((r) => (
-              <li key={r.routeId} className="flex items-center gap-3 text-sm text-neutral-700">
+              <li key={r.car} className="flex items-center gap-3 text-sm text-neutral-700">
                 <span className="flex-1">{r.name}</span>
                 <form action={restoreTrip}>
                   <input type="hidden" name="trip_date" value={date} />
-                  <input type="hidden" name="route_id" value={r.routeId} />
-                  <button type="submit" className={smallButton} title="Volta a montar esta rota neste dia">
+                  <input type="hidden" name="car" value={r.car} />
+                  <button type="submit" className={smallButton} title="Volta a montar a rota deste carro neste dia">
                     <RotateCcw className="h-3.5 w-3.5" />
                     Trazer de volta
                   </button>

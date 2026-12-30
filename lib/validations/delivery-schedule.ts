@@ -17,6 +17,9 @@ export const scheduleEntrySchema = z.object({
   position: z.number().int().min(0),
   /** dia em que a loja recebe o Cook & Chill (proteínas) */
   cook_chill: z.boolean().default(false),
+  /** só a aba "Todas as marcas" manda estes dois; as abas de cada marca não mexem no carro */
+  car: z.number().int().min(1).max(2).optional(),
+  car_position: z.number().int().min(0).optional(),
 });
 
 export const scheduleSchema = z.array(scheduleEntrySchema);

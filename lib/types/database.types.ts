@@ -86,6 +86,9 @@ export type StoreDeliveryDay = {
   period: DeliveryPeriod;
   position: number;
   cook_chill: boolean;
+  /** Osório: em qual carro a loja vai neste dia e a ordem dentro dele (vazio = fim da fila) */
+  car: number;
+  car_position: number | null;
 };
 
 export type OrderRegeneration = {
@@ -255,9 +258,11 @@ export type LogisticsVehicle = {
 export type LogisticsTrip = {
   id: string;
   trip_date: string;
-  /** Vazio = rota extra, criada na Logística e sem vínculo com as rotas fixas. */
+  /** Só nas viagens antigas, montadas por marca; as de hoje são por carro (ou extras). */
   route_id: string | null;
-  /** Nome da rota extra. */
+  /** 1 ou 2 = viagem montada a partir da aba "Todas as marcas" de Rotas; vazio (e sem route_id) = rota extra. */
+  car: number | null;
+  /** Nome da rota extra ou do carro. */
   name: string | null;
   driver_id: string | null;
   vehicle_id: string | null;
@@ -266,9 +271,17 @@ export type LogisticsTrip = {
   created_at: string;
 };
 
+/** Motorista e veículo fixos de um carro. */
+export type LogisticsCar = {
+  car: number;
+  driver_id: string | null;
+  vehicle_id: string | null;
+};
+
 export type LogisticsDismissedTrip = {
   trip_date: string;
-  route_id: string;
+  route_id: string | null;
+  car: number | null;
   dismissed_at: string;
 };
 
@@ -919,6 +932,12 @@ export type Database = {
         Row: LogisticsTripPosition;
         Insert: Partial<LogisticsTripPosition>;
         Update: Partial<LogisticsTripPosition>;
+        Relationships: Relationship[];
+      };
+      logistics_cars: {
+        Row: LogisticsCar;
+        Insert: Partial<LogisticsCar>;
+        Update: Partial<LogisticsCar>;
         Relationships: Relationship[];
       };
       logistics_stops: {

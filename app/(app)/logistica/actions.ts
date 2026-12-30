@@ -6,7 +6,7 @@ import { z } from "zod";
 import { hashPassword, isValidPassword, isValidUsername, normalizeUsername, parseAppColor } from "@/lib/logistics/driver-auth";
 import { requireMenuAccess, requireUser } from "@/lib/auth/get-session";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fixedStopsOfRoute, insertFixedStops } from "@/lib/logistics/day";
+import { fixedStopsOfCar, fixedStopsOfRoute, insertFixedStops } from "@/lib/logistics/day";
 import { swapWithNeighbour } from "@/lib/logistics/stops";
 import type { LogisticsStop, LogisticsTrip } from "@/lib/types/database.types";
 
@@ -130,8 +130,8 @@ export async function resetTrip(formData: FormData) {
   const { data: trip } = await admin.from("logistics_trips").select("*").eq("id", parsed.data).maybeSingle();
   if (!trip) return;
   const t = trip as LogisticsTrip;
-  if (!t.route_id) return; // rota extra não tem rota fixa para voltar
-  const fixed = await fixedStopsOfRoute(admin, t.route_id, t.trip_date);
+  if (!t.car && !t.route_id) return; // rota extra não tem rota fixa para voltar
+  const fixed = t.car ? await fixedStopsOfCar(admin, t.car, t.trip_date) : await fixedStopsOfRoute(admin, t.route_id!, t.trip_date);
   await admin.from("logistics_stops").delete().eq("trip_id", t.id);
   await insertFixedStops(admin, t.id, fixed);
   done();
@@ -153,7 +153,7 @@ export async function deleteExtraTrip(formData: FormData) {
   const parsed = id.safeParse(formData.get("trip_id"));
   if (!parsed.success) return;
   const admin = await allowed();
-  await admin.from("logistics_trips").delete().eq("id", parsed.data).is("route_id", null);
+  await admin.from("logistics_trips").delete().eq("id", parsed.data).is("route_id", null).is("car", null);
   done();
 }
 
@@ -169,22 +169,25 @@ export async function dismissTrip(formData: FormData) {
   const admin = await allowed();
   const { data } = await admin.from("logistics_trips").select("*").eq("id", parsed.data).maybeSingle();
   const trip = data as LogisticsTrip | null;
-  if (!trip || !trip.route_id) return; // rota extra tem a sua própria exclusão
-  await admin.from("logistics_dismissed_trips").upsert({ trip_date: trip.trip_date, route_id: trip.route_id }, { onConflict: "trip_date,route_id", ignoreDuplicates: true });
+  if (!trip || (!trip.car && !trip.route_id)) return; // rota extra tem a sua própria exclusão
+  // viagem antiga por marca não volta a ser montada sozinha, então só o carro precisa do registro
+  if (trip.car) {
+    await admin.from("logistics_dismissed_trips").upsert({ trip_date: trip.trip_date, car: trip.car }, { onConflict: "trip_date,car", ignoreDuplicates: true });
+  }
   await admin.from("logistics_trips").delete().eq("id", trip.id);
   done();
 }
 
-/** Devolve ao dia uma rota fixa que tinha sido excluída (ela é montada de novo a partir da rota cadastrada). */
+/** Devolve ao dia um carro que tinha sido excluído (a rota dele é montada de novo a partir de Rotas). */
 export async function restoreTrip(formData: FormData) {
   const parsed = z
-    .object({ trip_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), route_id: id })
-    .safeParse({ trip_date: formData.get("trip_date"), route_id: formData.get("route_id") });
+    .object({ trip_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), car: z.coerce.number().int().min(1).max(2) })
+    .safeParse({ trip_date: formData.get("trip_date"), car: formData.get("car") });
   if (!parsed.success) return;
   const { profile } = await requireUser();
   if (!profile.is_admin) return;
   const admin = await allowed();
-  await admin.from("logistics_dismissed_trips").delete().eq("trip_date", parsed.data.trip_date).eq("route_id", parsed.data.route_id);
+  await admin.from("logistics_dismissed_trips").delete().eq("trip_date", parsed.data.trip_date).eq("car", parsed.data.car);
   done();
 }
 
