@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, Factory } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChefHat, Factory } from "lucide-react";
 import { BreadIcon } from "@/components/icons/bread-icon";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth/get-session";
@@ -7,11 +7,13 @@ import { Card, CardContent, CardHeader, CardIcon, CardTitle } from "@/components
 import { DashboardGrid } from "@/components/dashboard/dashboard-grid";
 import { RemindersCard } from "@/components/dashboard/reminders-card";
 import { MaterialsAlertsCard } from "@/components/dashboard/materials-alerts-card";
+import { InProductionBadge } from "@/components/dashboard/in-production-badge";
 import { allowedCompras, allowedMenus } from "@/lib/nav/menu";
 import { CoverageBar } from "@/components/stock/coverage-bar";
 import { getOsorioCatalog } from "@/lib/stock/osorio";
 import { coverageOf } from "@/lib/stock/coverage";
 import { latestCountByProduct, productsRunningLow, type CountLike } from "@/lib/stock/low-supply";
+import { scheduledToday } from "@/lib/stock/production-today";
 import { upcomingHolidays } from "@/lib/holidays";
 import { SCHEDULE_SECTIONS, labelTone, weekStartOf, type LabelTone } from "@/lib/schedule/week";
 import { addDaysISO, fortalezaDateISO, formatBrDate, weekdayOfISODate } from "@/lib/dates";
@@ -102,6 +104,11 @@ export default async function DashboardPage() {
       .filter((r): r is { cell: ScheduleCell; item: ScheduleItem } => !!r.item && r.item.section === section.key)
       .sort((a, b) => a.item.position - b.item.position),
   })).filter((s) => s.rows.length > 0);
+
+  // what of the "running out" list is in today's schedule
+  const inProduction = isHoliday
+    ? new Map<string, string>()
+    : scheduledToday(running, (scheduleItems ?? []) as ScheduleItem[], (todayCells ?? []) as ScheduleCell[]);
 
   const holidays = upcomingHolidays(todayISO, 4);
   const showMaterialsAlerts =
@@ -213,12 +220,23 @@ export default async function DashboardPage() {
                     <p className="text-sm text-neutral-500">Nenhum produto abaixo de 20% do mínimo. 🎉</p>
                   ) : (
                     <>
-                      <p className="mb-3 text-xs text-neutral-400">Abaixo de 20% do estoque mínimo</p>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-neutral-400">
+                        <p>Abaixo de 20% do estoque mínimo</p>
+                        {running.slice(0, LOW_LIST_SIZE).some((p) => inProduction.has(p.id)) && (
+                          <p className="flex items-center gap-1.5">
+                            <ChefHat className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2.25} aria-hidden="true" />
+                            no cronograma de hoje
+                          </p>
+                        )}
+                      </div>
                       <ul className="space-y-2.5">
                         {running.slice(0, LOW_LIST_SIZE).map((p) => (
                           <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
                             <div className="min-w-0">
-                              <p className="truncate font-medium text-neutral-900">{p.name}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="truncate font-medium text-neutral-900">{p.name}</p>
+                                {inProduction.has(p.id) && <InProductionBadge action={inProduction.get(p.id)!} />}
+                              </div>
                               <p className="text-xs text-neutral-400">
                                 {formatQuantity(p.stock, p.unit)} / mín. {formatQuantity(p.min, p.unit)}
                               </p>
