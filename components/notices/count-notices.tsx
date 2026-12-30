@@ -15,15 +15,18 @@ const STYLE: Record<CountKind, { bar: string; icon: string; label: string; Icon:
   congelados: { bar: "bg-sky-500", icon: "bg-sky-50 text-sky-600 ring-sky-100", label: "text-sky-700", Icon: Snowflake },
 };
 
-/** Avisos de contagem lançada: aparecem para todos os usuários e só saem quando a pessoa fecha. */
-export function CountNotices({ userId }: { userId: string }) {
+/** Avisos de contagem lançada: aparecem para quem tem o módulo da contagem e só saem quando a pessoa fecha. */
+export function CountNotices({ userId, kinds }: { userId: string; kinds: CountKind[] }) {
+  // texto, e não a lista: a tela se atualiza sozinha e a lista chega "nova" a cada vez
+  const wanted = kinds.join(",");
   const [notices, setNotices] = useState<CountNotice[]>([]);
   // o que acabou de ser fechado não volta enquanto a gravação ainda está indo
   const closed = useRef(new Set<string>());
 
   const load = useCallback(async () => {
+    if (!wanted) return setNotices([]);
     const supabase = createClient();
-    const { data } = await supabase.from("count_notices").select("*").order("updated_at", { ascending: false }).limit(50);
+    const { data } = await supabase.from("count_notices").select("*").in("kind", wanted.split(",") as CountKind[]).order("updated_at", { ascending: false }).limit(50);
     const list = (data ?? []) as CountNotice[];
     if (list.length === 0) return setNotices([]);
     const { data: dismissed, error } = await supabase
@@ -33,9 +36,10 @@ export function CountNotices({ userId }: { userId: string }) {
       .in("notice_id", list.map((n) => n.id));
     if (error) return;
     setNotices(pendingNotices(list, new Set([...closed.current, ...(dismissed ?? []).map((d) => d.notice_id as string)])));
-  }, [userId]);
+  }, [userId, wanted]);
 
   useEffect(() => {
+    if (!wanted) return;
     const supabase = createClient();
     const first = setTimeout(load, 0);
     const channel = supabase.channel("avisos-de-contagem").on("postgres_changes", { event: "*", schema: "public", table: "count_notices" }, load).subscribe();
@@ -52,7 +56,7 @@ export function CountNotices({ userId }: { userId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
-  }, [load]);
+  }, [load, wanted]);
 
   async function dismiss(ids: string[]) {
     for (const id of ids) closed.current.add(id);

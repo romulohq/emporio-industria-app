@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth/get-session";
 import { Sidebar } from "@/components/nav/sidebar";
 import { CountNotices } from "@/components/notices/count-notices";
+import { allowedNoticeKinds } from "@/lib/notices/count-notices";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { userId, profile, sectors } = await requireUser();
@@ -12,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen">
       <Sidebar profile={profile} sectors={sectors} initialPinned={pinned} />
       <main className="min-w-0 flex-1 p-6 md:p-8 print:p-0">{children}</main>
-      <CountNotices userId={userId} />
+      <CountNotices userId={userId} kinds={allowedNoticeKinds(profile.menu_access, profile.is_admin)} />
     </div>
   );
 }

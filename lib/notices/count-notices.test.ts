@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noticeWhen, pendingNotices } from "./count-notices";
+import { allowedNoticeKinds, noticeWhen, pendingNotices } from "./count-notices";
 
 describe("avisos de contagem", () => {
   it("mostra só o que a pessoa não fechou, do mais novo para o mais antigo", () => {
@@ -9,6 +9,15 @@ describe("avisos de contagem", () => {
       { id: "c", updated_at: "2026-12-29T12:00:00Z" },
     ];
     expect(pendingNotices(list, new Set(["c"])).map((n) => n.id)).toEqual(["b", "a"]);
+  });
+
+  it("mostra cada aviso só para quem tem o módulo da contagem", () => {
+    expect(allowedNoticeKinds(["compras", "compras-materias"], false)).toEqual(["materias"]);
+    expect(allowedNoticeKinds(["compras", "compras-hortifrut", "estoque"], false)).toEqual(["hortifrut", "congelados"]);
+    expect(allowedNoticeKinds(["produtos", "pedidos"], false)).toEqual([]);
+    // sem o menu Compras, a parte marcada sozinha não vale; administrador com o menu vê as duas partes
+    expect(allowedNoticeKinds(["compras-materias"], false)).toEqual([]);
+    expect(allowedNoticeKinds(["compras"], true)).toEqual(["hortifrut", "materias"]);
   });
 
   it("diz quando foi lançada, no horário de Fortaleza", () => {

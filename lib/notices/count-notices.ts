@@ -1,3 +1,5 @@
+import { allowedCompras, allowedMenus } from "@/lib/nav/menu";
+
 /** Avisos de contagem lançada no sistema (hortifrut, matéria-prima e produtos congelados). */
 export type CountKind = "hortifrut" | "materias" | "congelados";
 
@@ -17,6 +19,17 @@ export const COUNT_KINDS: Record<CountKind, { label: string; what: string; table
   materias: { label: "Matéria-prima", what: "a contagem de matéria-prima", table: "stock_material_counts" },
   congelados: { label: "Produtos congelados", what: "a contagem de produtos congelados", table: "stock_counts" },
 };
+
+/** Cada aviso é só de quem tem o módulo dele: a parte correspondente do Compras, ou o Estoque para os congelados. */
+export function allowedNoticeKinds(menuAccess: readonly string[] | null | undefined, isAdmin: boolean): CountKind[] {
+  const menus = allowedMenus(menuAccess);
+  const parts = menus.includes("compras") ? allowedCompras(menuAccess, isAdmin) : [];
+  const kinds: CountKind[] = [];
+  if (parts.includes("compras-hortifrut")) kinds.push("hortifrut");
+  if (parts.includes("compras-materias")) kinds.push("materias");
+  if (menus.includes("estoque")) kinds.push("congelados");
+  return kinds;
+}
 
 /** O salvamento automático grava item a item: tudo da mesma pessoa dentro deste intervalo é um aviso só. */
 export const SAME_NOTICE_HOURS = 3;
