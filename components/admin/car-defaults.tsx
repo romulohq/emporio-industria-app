@@ -6,8 +6,9 @@ import { saveCarDefaults } from "@/app/(app)/admin/rotas/actions";
 
 type Option = { id: string; label: string };
 
-const select =
-  "h-7 max-w-[12rem] cursor-pointer truncate rounded-md border border-neutral-200 bg-white py-0 pl-1.5 pr-1 text-xs text-neutral-700 hover:bg-neutral-50 focus:border-neutral-300 focus:outline-none";
+const chip =
+  "flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50/70 py-1 pl-3 pr-2 text-neutral-400 transition hover:border-neutral-300 hover:bg-white focus-within:border-[#6b5be6] focus-within:bg-white";
+const select = "max-w-[12rem] cursor-pointer truncate border-0 bg-transparent p-0 text-xs font-medium text-neutral-800 focus:outline-none";
 
 /** Motorista e veículo fixos do carro: escolher já salva. Campos controlados, sem <form> (ficam dentro da grade). */
 export function CarDefaults({
@@ -36,8 +37,8 @@ export function CarDefaults({
   }
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 print:hidden ${pending ? "opacity-70" : ""}`}>
-      <label className="flex items-center gap-1 text-neutral-500">
+    <div className={`flex flex-wrap items-center gap-2 print:hidden ${pending ? "opacity-70" : ""}`}>
+      <label className={chip}>
         <User className="h-3.5 w-3.5 shrink-0" />
         <select
           value={driver}
@@ -56,7 +57,7 @@ export function CarDefaults({
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-1 text-neutral-500">
+      <label className={chip}>
         <Truck className="h-3.5 w-3.5 shrink-0" />
         <select
           value={vehicle}

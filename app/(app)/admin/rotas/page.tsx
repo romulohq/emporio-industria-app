@@ -11,7 +11,7 @@ import { BRAND_ACCENT, BRANDS, SHEET_THEME, parseBrand, sheetVars } from "@/lib/
 import { FabriBrandLogo } from "@/components/layout/fabri-brand-logo";
 import { BrandWordmark } from "@/components/layout/brand-wordmark";
 import Link from "next/link";
-import { formatBrDate, fortalezaDateISO } from "@/lib/dates";
+import { formatBrDate, fortalezaDateISO, weekdayOfISODate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type {
   DeliveryRoute,
@@ -157,7 +157,7 @@ export default async function RotasPage({
         {byCar && (
           <p className="mb-3 text-xs text-neutral-500 print:hidden">
             É daqui que a Logística monta a rota de cada carro. O que entrar ou sair aqui vale também para a aba da marca
-            (lojas do Empório Café em verde).
+            O número em cada loja é a ordem das paradas.
           </p>
         )}
         {unitStores.length === 0 ? (
@@ -174,6 +174,7 @@ export default async function RotasPage({
             brand={activeBrand ?? undefined}
             byCar={byCar}
             carHeaders={carHeaders}
+            today={weekdayOfISODate(fortalezaDateISO())}
             cookChillEnabled={isOsorio}
             stores={unitStores.map((s) => ({ id: s.id, name: s.name }))}
             initialEntries={(deliveryDays ?? []) as StoreDeliveryDay[]}
